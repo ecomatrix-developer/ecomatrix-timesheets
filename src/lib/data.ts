@@ -4,6 +4,7 @@ import { supabaseAdmin } from "./supabaseAdmin";
 import type { BillingGroup, Client, ContactSubmission, ContactSubmissionMessage, DocumentFolder, EmployeeDocument, LeaveBalance, LeaveRequest, LeaveRequestMessage, LeaveSummary, Project, ProjectScope, PublicUser, Task, User } from "./types";
 import { DEFAULT_ANNUAL_LEAVE_DAYS, DEFAULT_SICK_LEAVE_DAYS, calendarYearForDate, MEDICAL_CERT_FOLDER_NAME } from "./leavePolicy";
 import { SALARY_SLIP_FOLDER_NAME, type RecentSalarySlip } from "./salarySlip";
+import { CATEGORIES_FOR_GRID } from "./constants";
 
 export async function getAllUsers(): Promise<PublicUser[]> {
   const { data, error } = await supabaseAdmin
@@ -832,4 +833,179 @@ export async function getTimesheetTaxonomy(): Promise<TimesheetTaxonomy> {
     scopeBillingGroupLinks: scopeLinksRes.data,
     projectScopeLinks: projectLinksRes.data,
   };
+}
+
+// Abeer, 2026-11-29 (round 2): "it should be like as soon as users fills
+// hour in thier timesheets it should be visible there... that view must
+// be directly connected to the production planning view... make sure
+// its real time connected... but only those which are not submitted
+// only them which are added by users in their grid will be visible
+// here" — this is no longer a separately-edited table. The sheet for a
+// given Monday-anchored week is computed LIVE from timesheet_entries:
+// every employee's own hours for that week that AREN'T yet locked by a
+// submitted_days row (a draft/projection, not a recorded fact) — project
+// rows and category rows (Annual Leave, Sick Leave, Statutory holiday,
+// etc. — "that particular users holidays and all") both included, the
+// exact same way, straight off the live grid data. Never cached.
+export interface ProductionPlanRow {
+  key: string; // "p:<projectId>" or "c:<category>"
+  projectId: string | null;
+  label: string | null; // category name, when projectId is null
+  project: Project | null;
+  entries: Record<string, number>; // employee_id -> hours actually displayed (live beats manual)
+  // Abeer, 2026-11-29: "when that project is added, superadmins and
+  // admins can add the hours as well to the emp" — which employee cells
+  // in `entries` came from that employee's OWN unsubmitted timesheet
+  // (never editable here) vs. an Admin/Super Admin's manually-typed
+  // planning number (editable, only shown until live data appears).
+  liveEmployeeIds: string[];
+}
+export interface ProductionPlanWeek {
+  weekStart: string; // Monday, inclusive
+  weekEnd: string; // Sunday, inclusive
+  rows: ProductionPlanRow[];
+}
+
+function addDaysIso(dateIso: string, days: number): string {
+  const d = new Date(`${dateIso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Every week-start date an Admin/Super Admin has pinned at least one extra project onto. */
+export async function getProductionPlanPinnedWeeks(): Promise<string[]> {
+  const { data, error } = await supabaseAdmin.from("production_plan_pinned_projects").select("week_start");
+  if (error) {
+    if ((error as { code?: string }).code === "PGRST205") return [];
+    throw error;
+  }
+  return [...new Set((data ?? []).map((r) => r.week_start as string))];
+}
+
+/**
+ * Live view for one Monday-anchored week. weekStart MUST be a Monday
+ * (callers — the calendar UI — only ever pass one); not enforced here to
+ * keep this a pure read.
+ */
+export async function getProductionPlanWeek(weekStart: string): Promise<ProductionPlanWeek> {
+  const weekEnd = addDaysIso(weekStart, 6);
+
+  const [
+    { data: entries, error: entriesErr },
+    { data: submitted, error: subErr },
+    { data: pinned, error: pinErr },
+    { data: manualHours, error: manualErr },
+  ] = await Promise.all([
+    supabaseAdmin
+      .from("timesheet_entries")
+      .select("employee_id, entry_date, project_id, category, hours")
+      .gte("entry_date", weekStart)
+      .lte("entry_date", weekEnd),
+    supabaseAdmin
+      .from("submitted_days")
+      .select("employee_id, entry_date")
+      .gte("entry_date", weekStart)
+      .lte("entry_date", weekEnd),
+    supabaseAdmin
+      .from("production_plan_pinned_projects")
+      .select("project_id, sort_order")
+      .eq("week_start", weekStart)
+      .order("sort_order"),
+    supabaseAdmin
+      .from("production_plan_manual_hours")
+      .select("project_id, employee_id, hours")
+      .eq("week_start", weekStart),
+  ]);
+  if (entriesErr) throw entriesErr;
+  if (subErr) {
+    if ((subErr as { code?: string }).code !== "PGRST205") throw subErr;
+  }
+  if (pinErr) {
+    if ((pinErr as { code?: string }).code !== "PGRST205") throw pinErr;
+  }
+  if (manualErr) {
+    if ((manualErr as { code?: string }).code !== "PGRST205") throw manualErr;
+  }
+
+  const submittedKeys = new Set((submitted ?? []).map((s) => `${s.employee_id}|${s.entry_date}`));
+
+  const rowsByKey = new Map<string, ProductionPlanRow>();
+  const order: string[] = [];
+  function ensureRow(key: string, projectId: string | null, label: string | null): ProductionPlanRow {
+    let row = rowsByKey.get(key);
+    if (!row) {
+      row = { key, projectId, label, project: null, entries: {}, liveEmployeeIds: [] };
+      rowsByKey.set(key, row);
+      order.push(key);
+    }
+    return row;
+  }
+
+  for (const e of entries ?? []) {
+    if (submittedKeys.has(`${e.employee_id}|${e.entry_date}`)) continue; // only unsubmitted/draft hours
+    const hours = Number(e.hours ?? 0);
+    if (hours === 0) continue;
+    const key = e.project_id ? `p:${e.project_id}` : `c:${e.category}`;
+    const row = ensureRow(key, e.project_id, e.project_id ? null : e.category);
+    row.entries[e.employee_id] = (row.entries[e.employee_id] ?? 0) + hours;
+    if (!row.liveEmployeeIds.includes(e.employee_id)) row.liveEmployeeIds.push(e.employee_id);
+  }
+
+  // Abeer, 2026-11-29: "when that project is added, superadmins and
+  // admins can add the hours as well to the emp" — an Admin/Super
+  // Admin's manually-typed planning number, only used for a (project,
+  // employee) cell that has no LIVE hours yet — the moment the employee
+  // logs real hours themselves, this is simply never consulted again for
+  // that cell (their own live number already won above).
+  for (const m of manualHours ?? []) {
+    const key = `p:${m.project_id}`;
+    const row = ensureRow(key, m.project_id, null);
+    if (row.liveEmployeeIds.includes(m.employee_id)) continue;
+    const hours = Number(m.hours ?? 0);
+    if (hours > 0) row.entries[m.employee_id] = hours;
+  }
+
+  // Pinned projects show up even with zero current unsubmitted hours —
+  // "a project shows up even before anyone's logged hours against it".
+  for (const p of pinned ?? []) {
+    ensureRow(`p:${p.project_id}`, p.project_id, null);
+  }
+
+  // Abeer, 2026-11-29 (round 3): "include all the categories there in
+  // the grid such as sick leave, annual and all the categories, some of
+  // them is missing" — every category always gets a row, even at zero,
+  // same as the Timesheet grid itself always shows every
+  // CATEGORIES_FOR_GRID row regardless of whether it has hours this month.
+  for (const category of CATEGORIES_FOR_GRID) {
+    ensureRow(`c:${category}`, null, category);
+  }
+
+  const projectIds = order.filter((k) => k.startsWith("p:")).map((k) => k.slice(2));
+  if (projectIds.length > 0) {
+    const { data: projects, error: projErr } = await supabaseAdmin
+      .from("projects")
+      .select("id, name, client_name, project_number, eco_matrix_number, client_project_number, status, project_type, created_at, updated_at")
+      .in("id", projectIds);
+    if (projErr) throw projErr;
+    const projectById = new Map((projects ?? []).map((p) => [p.id, p as unknown as Project]));
+    for (const key of order) {
+      if (!key.startsWith("p:")) continue;
+      const row = rowsByKey.get(key)!;
+      row.project = projectById.get(key.slice(2)) ?? null;
+    }
+  }
+
+  // Projects first (by name), then every category in the same fixed
+  // order the Timesheet grid itself uses (CATEGORIES_FOR_GRID) — mirrors
+  // the sample sheet's layout (projects, then Training/Annual Leave/etc.
+  // at the bottom) instead of an arbitrary alphabetical mix.
+  const categoryOrder = new Map<string, number>(CATEGORIES_FOR_GRID.map((c, i) => [c, i]));
+  const rows = order.map((k) => rowsByKey.get(k)!);
+  rows.sort((a, b) => {
+    if (!!a.project !== !!b.project) return a.project ? -1 : 1;
+    if (a.project && b.project) return a.project.name.localeCompare(b.project.name);
+    return (categoryOrder.get(a.label ?? "") ?? 0) - (categoryOrder.get(b.label ?? "") ?? 0);
+  });
+
+  return { weekStart, weekEnd, rows };
 }

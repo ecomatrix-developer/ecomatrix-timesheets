@@ -127,6 +127,13 @@ export const COMMENT_CATEGORIES = [
   // in-use taxonomy path (the tasks table).
 ] as const;
 
+// Abeer, 2026-11-29: "the total is 38.75 not 37.75, like 7.75 X 5 days" —
+// Production Planning sheet's "Availability" row is this minus each
+// employee's planned Total for the week. Same number as
+// STANDARD_WEEKLY_HOURS above; kept as its own named constant since this
+// one specifically drives planned-capacity math, not actual logged hours.
+export const PRODUCTION_PLAN_WEEKLY_CAPACITY = STANDARD_WEEKLY_HOURS;
+
 // Rows per page for every paginated list in the app (dashboard's project
 // table, /projects, the Reports submission log and project totals lists).
 // Keeping one shared constant means every list paginates consistently.

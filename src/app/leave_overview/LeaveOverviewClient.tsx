@@ -1,23 +1,54 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FaCalendarAlt, FaUmbrellaBeach, FaThermometerHalf } from "react-icons/fa";
+import { FaCalendarAlt, FaUmbrellaBeach, FaThermometerHalf, FaExchangeAlt } from "react-icons/fa";
 import Select from "@/components/Select";
 import { DEFAULT_ANNUAL_LEAVE_DAYS, DEFAULT_SICK_LEAVE_DAYS } from "@/lib/leavePolicy";
 import type { LeaveRequest, PublicUser, LeaveBalance } from "@/lib/types";
+import type { CompOffSummaryRow } from "@/lib/data";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type Tab = "annual" | "sick";
 
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+
+// Same chip-list shape as the Comp-Offs table on /leave (Super Admin) —
+// duplicated here rather than imported since LeaveClient.tsx isn't a
+// shared component, just this page's Accountant-reachable counterpart.
+function DateChipList({ dates }: { dates: { date: string; status: LeaveRequest["status"] }[] }) {
+  if (dates.length === 0) return <span className="text-muted text-xs">—</span>;
+  return (
+    <div className="flex flex-wrap gap-1 max-w-xs">
+      {dates.map((d, i) => (
+        <span
+          key={`${d.date}-${i}`}
+          title={d.status === "pending" ? "Pending approval" : "Approved"}
+          className={`text-[11px] font-medium px-2 py-0.5 rounded-full border whitespace-nowrap ${
+            d.status === "approved"
+              ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+              : "bg-amber-50 text-amber-700 border-amber-200"
+          }`}
+        >
+          {formatDate(d.date)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function LeaveOverviewClient({
   allUsers,
   allRequests,
   leaveBalances,
+  compOffSummary,
 }: {
   allUsers: PublicUser[];
   allRequests: LeaveRequest[];
   leaveBalances: Record<string, LeaveBalance>;
+  compOffSummary: CompOffSummaryRow[];
 }) {
   const [tab, setTab] = useState<Tab>("annual");
   const currentYear = new Date().getFullYear();
@@ -131,6 +162,50 @@ export default function LeaveOverviewClient({
                     No employees found.
                   </td>
                 </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="mt-6 glass !p-0 overflow-hidden flex flex-col">
+        <div className="px-5 py-4 border-b border-gray-100">
+          <h2 className="font-semibold flex items-center gap-2">
+            <FaExchangeAlt className="text-accent h-4 w-4" /> Comp-Offs (Special Vacation)
+          </h2>
+          <p className="text-xs text-muted mt-0.5">
+            Who&apos;s banked a worked holiday/Saturday, and who&apos;s used one as leave.{" "}
+            <span className="text-amber-700">Amber</span> = pending, <span className="text-emerald-700">green</span> = approved.
+          </p>
+        </div>
+        <div className="overflow-x-auto scrollbar-x-thin">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-muted">
+              <tr>
+                <th className="px-4 py-2.5">Employee</th>
+                <th className="px-4 py-2.5">Special Vacation Banked Dates</th>
+                <th className="px-4 py-2.5">Special Vacation Used Dates</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {compOffSummary.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="px-4 py-8 text-center text-muted">
+                    No comp-off activity yet.
+                  </td>
+                </tr>
+              ) : (
+                compOffSummary.map((row) => (
+                  <tr key={row.employeeId}>
+                    <td className="px-4 py-2.5 font-medium whitespace-nowrap">{row.employeeName}</td>
+                    <td className="px-4 py-2.5">
+                      <DateChipList dates={row.bankedDates} />
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <DateChipList dates={row.usedDates} />
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>

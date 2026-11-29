@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession, isSuperAdminOrAccountant } from "@/lib/session";
-import { getAllUsers, getAllLeaveRequests, getCurrentLeaveBalancesByEmployee } from "@/lib/data";
+import { getAllUsers, getAllLeaveRequests, getCurrentLeaveBalancesByEmployee, getCompOffSummary, type CompOffSummaryRow } from "@/lib/data";
 import PageTransition from "@/components/PageTransition";
 import LeaveOverviewClient from "./LeaveOverviewClient";
 import type { LeaveRequest, PublicUser, LeaveBalance } from "@/lib/types";
@@ -22,11 +22,18 @@ export default async function LeaveOverviewPage() {
   let allUsers: PublicUser[] = [];
   let allRequests: LeaveRequest[] = [];
   let leaveBalances: Record<string, LeaveBalance> = {};
+  // Abeer, 2026-11-29: "that comp off view should be visible in the
+  // accountant view as well... that table also presents as it was in the
+  // superadmins" — the Comp-Offs table lives on /leave, which Accountant's
+  // sidebar never links to (theirs points here, at /leave_overview) — so
+  // it's added here too, instead.
+  let compOffSummary: CompOffSummaryRow[] = [];
   try {
-    [allUsers, allRequests, leaveBalances] = await Promise.all([
+    [allUsers, allRequests, leaveBalances, compOffSummary] = await Promise.all([
       getAllUsers(),
       getAllLeaveRequests(),
       getCurrentLeaveBalancesByEmployee(),
+      getCompOffSummary(),
     ]);
   } catch (err) {
     const code = (err as { code?: string })?.code;
@@ -35,7 +42,12 @@ export default async function LeaveOverviewPage() {
 
   return (
     <PageTransition>
-      <LeaveOverviewClient allUsers={allUsers} allRequests={allRequests} leaveBalances={leaveBalances} />
+      <LeaveOverviewClient
+        allUsers={allUsers}
+        allRequests={allRequests}
+        leaveBalances={leaveBalances}
+        compOffSummary={compOffSummary}
+      />
     </PageTransition>
   );
 }

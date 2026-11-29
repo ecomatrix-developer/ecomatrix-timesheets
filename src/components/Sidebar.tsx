@@ -26,6 +26,7 @@ import {
   FaRobot,
   FaBuilding,
   FaFileInvoiceDollar,
+  FaClipboardList,
 } from "react-icons/fa";
 import type { IconType } from "react-icons";
 import type { SessionPayload } from "@/lib/types";
@@ -51,6 +52,9 @@ const employeeLinks: { href: string; label: string; Icon: IconType }[] = [
 // byte-identical nav.
 const superAdminLinks: { href: string; label: string; Icon: IconType }[] = [
   { href: "/dashboard", label: "Dashboard", Icon: FaTachometerAlt },
+  // Abeer, 2026-11-29: "keep that page at the top itself after dashboard
+  // option" — the weekly resource-allocation planning sheet.
+  { href: "/production_planning", label: "Production Planning", Icon: FaClipboardList },
   { href: "/timesheet", label: "Timesheet", Icon: FaClock },
   { href: "/projects", label: "Projects", Icon: FaProjectDiagram },
   { href: "/clients", label: "Clients", Icon: FaBuilding },
@@ -91,6 +95,7 @@ const superAdminLinksV3: { href: string; label: string; Icon: IconType }[] = [
 // (2026-11-22: "remove inbox from admins") — Super-Admin-only now.
 const adminLinksPreMigration: { href: string; label: string; Icon: IconType }[] = [
   { href: "/dashboard", label: "Dashboard", Icon: FaTachometerAlt },
+  { href: "/production_planning", label: "Production Planning", Icon: FaClipboardList },
   { href: "/timesheet", label: "Timesheet", Icon: FaClock },
   { href: "/projects", label: "Projects", Icon: FaProjectDiagram },
   { href: "/leave", label: "Leave", Icon: FaCalendarAlt },
@@ -106,6 +111,7 @@ const adminLinksPreMigration: { href: string; label: string; Icon: IconType }[] 
 // (only Super Admin and the document's own employee can ever see those).
 const adminLinksV3: { href: string; label: string; Icon: IconType }[] = [
   { href: "/dashboard", label: "Dashboard", Icon: FaTachometerAlt },
+  { href: "/production_planning", label: "Production Planning", Icon: FaClipboardList },
   { href: "/timesheet", label: "Timesheet", Icon: FaClock },
   { href: "/projects", label: "Projects", Icon: FaProjectDiagram },
   { href: "/leave", label: "Leave", Icon: FaCalendarAlt },

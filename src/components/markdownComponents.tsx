@@ -14,7 +14,7 @@ export const MARKDOWN_COMPONENTS = {
   h2: ({ children }: { children?: React.ReactNode }) => <h4 className="mb-1 mt-1.5 font-semibold first:mt-0">{children}</h4>,
   h3: ({ children }: { children?: React.ReactNode }) => <h4 className="mb-1 mt-1.5 font-semibold first:mt-0">{children}</h4>,
   code: ({ children }: { children?: React.ReactNode }) => (
-    <code className="rounded bg-gray-100 px-1 py-0.5 font-mono text-[11px]">{children}</code>
+    <code className="rounded glass-inset px-1 py-0.5 font-mono text-[11px]">{children}</code>
   ),
   a: ({ children, href }: { children?: React.ReactNode; href?: string }) => (
     <a href={href} target="_blank" rel="noreferrer" className="text-accent underline">

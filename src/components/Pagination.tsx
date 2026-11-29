@@ -66,11 +66,11 @@ export default function Pagination({
               className={`h-8 min-w-[2rem] px-2 rounded-lg text-xs font-medium transition-colors ${
                 p === page
                   ? "text-white"
-                  : "text-muted hover:text-foreground hover:bg-gray-100"
+                  : "text-muted hover:text-foreground hover:bg-accent/10"
               }`}
               style={
                 p === page
-                  ? { background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)" }
+                  ? { background: "var(--gradient-brand-h)" }
                   : undefined
               }
             >

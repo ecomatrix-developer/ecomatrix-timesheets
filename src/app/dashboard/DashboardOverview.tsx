@@ -115,15 +115,15 @@ export default function DashboardOverview({
             <div style={{ width: "100%", height: 280 }}>
               <ResponsiveContainer>
                 <BarChart data={monthlyHours} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.08)" />
-                  <XAxis dataKey="label" tick={{ fill: "#6c757d", fontSize: 11 }} />
-                  <YAxis tick={{ fill: "#6c757d", fontSize: 11 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
+                  <XAxis dataKey="label" tick={{ fill: "#94a3b8", fontSize: 11 }} />
+                  <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} />
                   <Tooltip
                     contentStyle={{
-                      background: "#ffffff",
-                      border: "1px solid rgba(0,0,0,0.1)",
+                      background: "#181a2a",
+                      border: "1px solid rgba(255,255,255,0.14)",
                       borderRadius: 8,
-                      color: "#212529",
+                      color: "#fff",
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
@@ -184,15 +184,15 @@ export default function DashboardOverview({
               {compliance.map((c) => (
                 <div
                   key={c.name}
-                  className="flex items-center justify-between text-sm border-b border-gray-100 pb-1.5"
+                  className="flex items-center justify-between text-sm border-b border-[color:var(--glass-border)] pb-1.5"
                 >
                   <span>{c.name}</span>
                   {c.compliant ? (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                       Up to date
                     </span>
                   ) : (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
                       {c.missingDays} day{c.missingDays === 1 ? "" : "s"} missing
                     </span>
                   )}
@@ -215,9 +215,9 @@ export default function DashboardOverview({
                 <p className="text-sm text-muted">No employees flagged for high overtime.</p>
               ) : (
                 overtimeFlags.map((f) => (
-                  <div key={f.name} className="flex items-center justify-between text-sm border-b border-gray-100 pb-1.5">
+                  <div key={f.name} className="flex items-center justify-between text-sm border-b border-[color:var(--glass-border)] pb-1.5">
                     <span>{f.name}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300">
                       {f.hours.toFixed(1)}h overtime
                     </span>
                   </div>

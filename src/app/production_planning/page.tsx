@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession, isAdminOrAbove } from "@/lib/session";
-import { getAllProjects, getAllUsers } from "@/lib/data";
+import { getAllProjects, getProductionPlanEligibleEmployees } from "@/lib/data";
 import PageTransition from "@/components/PageTransition";
 import ProductionPlanningClient from "./ProductionPlanningClient";
 
@@ -15,9 +15,9 @@ export default async function ProductionPlanningPage() {
   if (!isAdminOrAbove(session)) redirect("/dashboard");
 
   let projects: Awaited<ReturnType<typeof getAllProjects>> = [];
-  let employees: Awaited<ReturnType<typeof getAllUsers>> = [];
+  let employees: Awaited<ReturnType<typeof getProductionPlanEligibleEmployees>> = [];
   try {
-    [projects, employees] = await Promise.all([getAllProjects(), getAllUsers()]);
+    [projects, employees] = await Promise.all([getAllProjects(), getProductionPlanEligibleEmployees()]);
   } catch (err) {
     const code = (err as { code?: string })?.code;
     if (code !== "PGRST205") throw err;

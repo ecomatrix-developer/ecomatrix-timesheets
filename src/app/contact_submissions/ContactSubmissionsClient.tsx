@@ -125,7 +125,7 @@ export default function ContactSubmissionsClient({
       <div className="flex flex-col gap-3">
         {localItems.length === 0 && (
           <div className="glass p-10 text-center text-muted">
-            <FaInbox className="mx-auto mb-3 h-8 w-8 text-gray-300" />
+            <FaInbox className="mx-auto mb-3 h-8 w-8 text-muted opacity-50" />
             No submissions yet.
           </div>
         )}
@@ -148,11 +148,11 @@ export default function ContactSubmissionsClient({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                       {item.source === "password_reset" ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800/50">
                           <FaKey className="h-2.5 w-2.5" /> Password Reset
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full dark:text-sky-300 dark:bg-sky-950/40 dark:border-sky-800/50">
                           <FaEnvelope className="h-2.5 w-2.5" /> Contact Form
                         </span>
                       )}
@@ -195,17 +195,17 @@ export default function ContactSubmissionsClient({
                                   className={`rounded-lg px-3 py-2 max-w-[90%] ${
                                     isMe
                                       ? "bg-accent/10 border border-accent/20 ml-auto"
-                                      : "bg-gray-50 border border-gray-200"
+                                      : "bg-black/5 dark:bg-white/5 border border-[color:var(--glass-border)]"
                                   }`}
                                 >
                                   <p
                                     className={`text-[10px] font-semibold uppercase tracking-wide mb-0.5 ${
-                                      isMe ? "text-accent" : "text-gray-500"
+                                      isMe ? "text-accent" : "text-muted"
                                     }`}
                                   >
                                     {isMe ? "You" : m.sender_name} · {formatDateTime(m.created_at)}
                                   </p>
-                                  <p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{m.message}</p>
+                                  <p className="text-sm text-foreground whitespace-pre-wrap break-words">{m.message}</p>
                                 </div>
                               );
                             })}
@@ -239,7 +239,7 @@ export default function ContactSubmissionsClient({
                     }}
                     disabled={pending}
                     title={unread ? "Mark as read" : "Mark as unread"}
-                    className="shrink-0 p-2 rounded-lg text-muted hover:bg-gray-100 transition-colors"
+                    className="shrink-0 p-2 rounded-lg text-muted hover:bg-accent/10 transition-colors"
                   >
                     {unread ? (
                       <FaEnvelope className="h-4 w-4 text-accent" />

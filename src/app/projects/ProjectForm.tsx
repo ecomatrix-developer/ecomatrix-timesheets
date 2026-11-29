@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -235,7 +235,7 @@ export default function ProjectForm({
                   className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                     checked
                       ? "bg-accent text-white border-accent"
-                      : "bg-white text-muted border-gray-200 hover:border-gray-300"
+                      : "glass-inset text-muted border-[color:var(--glass-border)] hover:border-accent/40"
                   }`}
                 >
                   {o.label}
@@ -298,7 +298,7 @@ export default function ProjectForm({
               <span className="font-normal text-muted">(everyone)</span>
             )}
             {visibleTypes.length === 0 && (
-              <span className="font-normal text-red-600">(select at least one)</span>
+              <span className="font-normal text-danger">(select at least one)</span>
             )}
           </label>
           <input type="hidden" name="visibility_submitted" value="1" />
@@ -315,7 +315,7 @@ export default function ProjectForm({
                   className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                     checked
                       ? "bg-accent text-white border-accent"
-                      : "bg-white text-muted border-gray-200 hover:border-gray-300"
+                      : "glass-inset text-muted border-[color:var(--glass-border)] hover:border-accent/40"
                   }`}
                 >
                   {o.label}

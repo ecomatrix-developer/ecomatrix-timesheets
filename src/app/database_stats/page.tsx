@@ -248,7 +248,7 @@ export default async function DatabaseStatsPage({
   return (
     <PageTransition>
       <div className="w-full">
-        <div className="mb-6 flex flex-col gap-4 border-b border-gray-200 pb-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mb-6 flex flex-col gap-4 border-b border-[color:var(--glass-border)] pb-4 lg:flex-row lg:items-center lg:justify-between">
           <h1 className="text-2xl font-semibold flex items-center gap-2">
             <FaDatabase className="text-accent" /> Database Statistics
           </h1>
@@ -290,7 +290,7 @@ export default async function DatabaseStatsPage({
                   return (
                     <div key={t.table_name} className="flex items-center gap-3 text-sm">
                       <span className="w-40 shrink-0 truncate text-muted">{t.table_name}</span>
-                      <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
+                      <div className="flex-1 h-2 rounded-full bg-[var(--track)] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-accent"
                           style={{ width: `${Math.max(pct, 1)}%` }}
@@ -318,7 +318,7 @@ export default async function DatabaseStatsPage({
               {rangeStats.map((m) => (
                 <div
                   key={m.label}
-                  className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-1.5 text-sm"
+                  className="flex items-center gap-2 glass-inset border border-[color:var(--glass-border)] rounded-lg px-3 py-1.5 text-sm"
                 >
                   <span className="text-muted">{m.label}</span>
                   <span className="bg-accent text-white text-xs px-2 py-0.5 rounded-full">

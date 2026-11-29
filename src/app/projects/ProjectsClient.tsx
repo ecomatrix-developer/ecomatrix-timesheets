@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -23,16 +23,16 @@ function formatDate(iso: string): string {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  active: "bg-emerald-100 text-emerald-700 border-emerald-200",
-  completed: "bg-sky-100 text-sky-700 border-sky-200",
-  "re-work": "bg-amber-100 text-amber-700 border-amber-200",
-  archived: "bg-zinc-100 text-zinc-600 border-zinc-200",
+  active: "bg-success/10 text-success border-success/30",
+  completed: "bg-info/10 text-info border-info/30",
+  "re-work": "bg-warning/10 text-warning border-warning/30",
+  archived: "glass-inset text-muted border-[color:var(--glass-border)]",
 };
 
 const PROJECT_TYPES: ProjectType[] = ["Energy Modelling", "BIM and AutoCad"];
 const TYPE_COLORS: Record<string, string> = {
-  "Energy Modelling": "bg-violet-100 text-violet-700 border-violet-200",
-  "BIM and AutoCad": "bg-teal-100 text-teal-700 border-teal-200",
+  "Energy Modelling": "bg-violet-100 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800/50",
+  "BIM and AutoCad": "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/50",
 };
 
 // v3.0 (supabase_patch_9/13): scope names are DB-driven (Energy, BIM -
@@ -41,12 +41,12 @@ const TYPE_COLORS: Record<string, string> = {
 // fixed palette, deterministic per name so the same scope always gets the
 // same color across reloads.
 const SCOPE_BADGE_PALETTE = [
-  "bg-violet-100 text-violet-700 border-violet-200",
-  "bg-teal-100 text-teal-700 border-teal-200",
-  "bg-amber-100 text-amber-700 border-amber-200",
-  "bg-sky-100 text-sky-700 border-sky-200",
-  "bg-pink-100 text-pink-700 border-pink-200",
-  "bg-lime-100 text-lime-700 border-lime-200",
+  "bg-violet-100 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800/50",
+  "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/50",
+  "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50",
+  "bg-sky-100 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/50",
+  "bg-pink-100 text-pink-700 border-pink-200 dark:bg-pink-950/40 dark:text-pink-300 dark:border-pink-800/50",
+  "bg-lime-100 text-lime-700 border-lime-200 dark:bg-lime-950/40 dark:text-lime-300 dark:border-lime-800/50",
 ];
 function scopeBadgeClass(name: string): string {
   let hash = 0;
@@ -192,7 +192,7 @@ export default function ProjectsClient({
           }`}
         >
           {label}
-          {active ? sortAsc ? <FaSortUp className="h-3 w-3" /> : <FaSortDown className="h-3 w-3" /> : <FaSort className="h-3 w-3 text-gray-300" />}
+          {active ? sortAsc ? <FaSortUp className="h-3 w-3" /> : <FaSortDown className="h-3 w-3" /> : <FaSort className="h-3 w-3 text-muted opacity-50" />}
         </button>
       </th>
     );
@@ -323,7 +323,7 @@ export default function ProjectsClient({
                 router.push(`/projects?${params.toString()}`);
                 router.refresh();
               }}
-              className="px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-red-200"
+              className="px-3 py-2 text-sm text-danger hover:bg-danger/10 rounded-lg transition-colors border border-danger/30"
             >
               Clear Filters
             </button>
@@ -341,7 +341,7 @@ export default function ProjectsClient({
                   className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
                     active
                       ? STATUS_COLORS[status]
-                      : "border-gray-200 text-muted hover:text-foreground bg-white"
+                      : "border-[color:var(--glass-border)] text-muted hover:text-foreground hover:bg-accent/10"
                   }`}
                 >
                   {status}
@@ -350,7 +350,7 @@ export default function ProjectsClient({
             })}
           </div>
         </div>
-        <div className="pt-2 border-t border-gray-100 flex flex-wrap items-start justify-between gap-4">
+        <div className="pt-2 border-t border-[color:var(--glass-border)] flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <span className="text-xs text-muted font-medium mb-1.5 block">
               Filter by Category / Type:
@@ -374,7 +374,7 @@ export default function ProjectsClient({
                           className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
                             active
                               ? scopeBadgeClass(s.name)
-                              : "border-gray-200 text-muted hover:text-foreground bg-white"
+                              : "border-[color:var(--glass-border)] text-muted hover:text-foreground hover:bg-accent/10"
                           }`}
                         >
                           {s.name}
@@ -390,7 +390,7 @@ export default function ProjectsClient({
                         className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
                           active
                             ? TYPE_COLORS[type]
-                            : "border-gray-200 text-muted hover:text-foreground bg-white"
+                            : "border-[color:var(--glass-border)] text-muted hover:text-foreground hover:bg-accent/10"
                         }`}
                       >
                         {type}
@@ -426,7 +426,7 @@ export default function ProjectsClient({
       <div className="glass overflow-x-auto scrollbar-thin">
         <table className="w-full text-sm min-w-[980px]">
           <thead>
-            <tr className="text-left text-muted border-b border-gray-100 bg-gray-50/60">
+            <tr className="text-left text-muted border-b border-[color:var(--glass-border)] glass-inset">
               <SortHeader column="created_at" label="Created At" />
               <SortHeader column="number" label="Number" />
               <th className="px-4 py-3">Client</th>
@@ -447,7 +447,7 @@ export default function ProjectsClient({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   transition={{ delay: Math.min(i * 0.02, 0.4) }}
-                  className="border-b border-gray-100 hover:bg-gray-50"
+                  className="border-b border-[color:var(--glass-border)] hover:bg-accent/5"
                 >
                   <td className="px-4 py-3 text-muted whitespace-nowrap">{formatDate(p.created_at)}</td>
                   <td className="px-4 py-3 text-muted whitespace-nowrap">{p.project_number ?? "—"}</td>
@@ -501,7 +501,7 @@ export default function ProjectsClient({
                     </Link>
                     <button
                       onClick={() => setToDelete(p)}
-                      className="inline-flex items-center gap-1 text-red-600 hover:underline text-xs"
+                      className="inline-flex items-center gap-1 text-danger hover:underline text-xs"
                     >
                       <FaTrash className="h-3 w-3" /> Delete
                     </button>
@@ -512,7 +512,7 @@ export default function ProjectsClient({
             {projects.length === 0 && (
               <tr>
                 <td colSpan={9} className="px-4 py-10 text-center text-muted">
-                  <FaFolderOpen className="mx-auto mb-3 h-8 w-8 text-gray-300" />
+                  <FaFolderOpen className="mx-auto mb-3 h-8 w-8 text-muted opacity-50" />
                   No projects match these filters.
                 </td>
               </tr>

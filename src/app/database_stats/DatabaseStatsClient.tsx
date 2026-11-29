@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -13,10 +13,10 @@ import { PAGE_SIZE } from "@/lib/constants";
 import { FaTrash, FaExclamationTriangle } from "react-icons/fa";
 
 const STATUS_BADGE: Record<string, string> = {
-  active: "bg-emerald-100 text-emerald-700",
-  completed: "bg-sky-100 text-sky-700",
-  "re-work": "bg-amber-100 text-amber-700",
-  archived: "bg-zinc-100 text-zinc-600",
+  active: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+  completed: "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
+  "re-work": "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
+  archived: "bg-zinc-100 text-zinc-600 dark:bg-white/10 dark:text-muted",
 };
 
 /**
@@ -153,13 +153,13 @@ export default function DatabaseStatsClient({
         animate={{ opacity: 1, y: 0 }}
         className="glass !p-0 overflow-hidden flex flex-col"
       >
-        <div className="px-5 py-3 border-b border-gray-100">
+        <div className="px-5 py-3 border-b border-[color:var(--glass-border)]">
           <h6 className="font-semibold text-accent text-sm">All Users in Database</h6>
         </div>
         <div className="p-4 overflow-x-auto scrollbar-thin flex-1">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left border-b border-gray-200">
+              <tr className="text-left border-b border-[color:var(--glass-border)]">
                 <th className="py-2 pr-2">Username</th>
                 <th className="py-2 pr-2">Name</th>
                 <th className="py-2 pr-2">Role</th>
@@ -174,7 +174,7 @@ export default function DatabaseStatsClient({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0, x: -8 }}
-                    className="border-b border-gray-100"
+                    className="border-b border-[color:var(--glass-border)]"
                   >
                     <td className="py-2 pr-2">{u.username}</td>
                     <td className="py-2 pr-2">{u.name}</td>
@@ -182,8 +182,8 @@ export default function DatabaseStatsClient({
                       <span
                         className={`text-xs px-2 py-0.5 rounded-full ${
                           u.role === "admin"
-                            ? "bg-violet-100 text-violet-700"
-                            : "bg-emerald-100 text-emerald-700"
+                            ? "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"
+                            : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
                         }`}
                       >
                         {u.role}
@@ -195,7 +195,7 @@ export default function DatabaseStatsClient({
                           onClick={() => handleDelete(u.username)}
                           disabled={pending && deletingUsername === u.username}
                           title="Delete User"
-                          className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline disabled:opacity-50"
+                          className="inline-flex items-center gap-1 text-xs text-danger hover:underline disabled:opacity-50"
                         >
                           <FaTrash className="h-3 w-3" />
                           {pending && deletingUsername === u.username ? "Deleting…" : "Delete"}
@@ -225,13 +225,13 @@ export default function DatabaseStatsClient({
         transition={{ delay: 0.05 }}
         className="glass !p-0 overflow-hidden flex flex-col"
       >
-        <div className="px-5 py-3 border-b border-gray-100">
+        <div className="px-5 py-3 border-b border-[color:var(--glass-border)]">
           <h6 className="font-semibold text-accent text-sm">All Projects in Database</h6>
         </div>
         <div className="p-4 overflow-x-auto scrollbar-thin flex-1">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left border-b border-gray-200">
+              <tr className="text-left border-b border-[color:var(--glass-border)]">
                 <th className="py-2 pr-2">Project #</th>
                 <th className="py-2 pr-2">Name</th>
                 <th className="py-2 pr-2">Client</th>
@@ -240,14 +240,14 @@ export default function DatabaseStatsClient({
             </thead>
             <tbody>
               {projects.map((p) => (
-                <tr key={p.id} className="border-b border-gray-100">
+                <tr key={p.id} className="border-b border-[color:var(--glass-border)]">
                   <td className="py-2 pr-2 text-muted">{p.project_number ?? "—"}</td>
                   <td className="py-2 pr-2">{p.name}</td>
                   <td className="py-2 pr-2">{p.client_name}</td>
                   <td className="py-2">
                     <span
                       className={`text-xs px-2 py-0.5 rounded-full ${
-                        STATUS_BADGE[p.status] ?? "bg-gray-100 text-gray-600"
+                        STATUS_BADGE[p.status] ?? "glass-inset text-muted"
                       }`}
                     >
                       {p.status}
@@ -276,11 +276,11 @@ export default function DatabaseStatsClient({
       transition={{ delay: 0.1 }}
       className="glass-strong p-6 mt-6"
     >
-      <h2 className="text-lg font-semibold mb-4 flex items-center gap-2 text-red-600">
+      <h2 className="text-lg font-semibold mb-4 flex items-center gap-2 text-danger">
         <FaExclamationTriangle /> Delete Old Timesheet Entries
       </h2>
 
-      <div className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2 mb-5 flex items-start gap-2">
+      <div className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2 mb-5 flex items-start gap-2 dark:bg-amber-950/40 dark:border-amber-800/50 dark:text-amber-200">
         <FaExclamationTriangle className="mt-0.5 shrink-0" />
         <span>
           <strong>Warning:</strong> This permanently deletes every timesheet entry for a
@@ -312,8 +312,8 @@ export default function DatabaseStatsClient({
             <div
               className={`text-sm rounded-lg px-3 py-2 border ${
                 selectedCount > 0
-                  ? "bg-red-50 border-red-200 text-red-800"
-                  : "bg-gray-50 border-gray-200 text-muted"
+                  ? "bg-red-50 border-red-200 text-red-800 dark:bg-red-950/40 dark:border-red-800/50 dark:text-red-200"
+                  : "glass-inset border-[color:var(--glass-border)] text-muted"
               }`}
             >
               {selectedCount > 0 ? (
@@ -352,11 +352,11 @@ export default function DatabaseStatsClient({
                     type="button"
                     onClick={() => setMonthYear(m.monthYear)}
                     className={`w-full flex items-center gap-3 text-sm rounded-lg px-2 py-1.5 transition-colors ${
-                      monthYear === m.monthYear ? "bg-accent/10" : "hover:bg-gray-50"
+                      monthYear === m.monthYear ? "bg-accent/10" : "hover:bg-accent/10"
                     }`}
                   >
                     <span className="w-16 shrink-0 text-left">{m.monthYear}</span>
-                    <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <div className="flex-1 h-2 rounded-full bg-[var(--track)] overflow-hidden">
                       <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(pct, 2)}%` }} />
                     </div>
                     <span className="w-10 shrink-0 text-right font-medium">{m.count}</span>
@@ -384,7 +384,7 @@ export default function DatabaseStatsClient({
           disabled={deletePending}
           onClick={handleDeleteConfirm}
         >
-          {deletePending ? "Deleting…" : "Yes, delete everything"}
+          {deletePending ? "Deletingâ€¦" : "Yes, delete everything"}
         </button>
       </div>
     </Modal>

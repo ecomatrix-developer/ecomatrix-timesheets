@@ -133,7 +133,7 @@ export default function DateRangePicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Date range: ${presetLabel(initialPreset)}, ${formatRangeDate(initialFrom)} to ${formatRangeDate(initialTo)}`}
-        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left shadow-sm transition-colors hover:bg-gray-50"
+        className="glass-input inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent/10"
       >
         <FaCalendarAlt className="h-4 w-4 shrink-0 text-accent" />
         <span className="flex min-w-0 flex-col">
@@ -149,11 +149,11 @@ export default function DateRangePicker({
         <div
           role="dialog"
           aria-label="Choose date range"
-          className="absolute right-0 top-full z-[70] mt-2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl"
+          className="absolute right-0 top-full z-[70] mt-2 overflow-hidden rounded-xl glass-strong"
           style={{ width: "min(740px, calc(100vw - 2rem))" }}
         >
           <div className="flex flex-col md:flex-row">
-            <div className="w-full shrink-0 border-b border-gray-100 p-3 md:w-40 md:border-b-0 md:border-r">
+            <div className="w-full shrink-0 border-b border-[color:var(--glass-border)] p-3 md:w-40 md:border-b-0 md:border-r">
               <p className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Quick ranges</p>
               <div className="flex flex-wrap gap-1 md:flex-col">
                 {PRESET_OPTIONS.map((option) => (
@@ -163,8 +163,8 @@ export default function DateRangePicker({
                     onClick={() => handlePresetChange(option.value)}
                     className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors ${
                       preset === option.value
-                        ? "bg-indigo-50 font-medium text-indigo-700"
-                        : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                        ? "bg-accent/10 font-medium text-accent"
+                        : "text-muted hover:bg-accent/10 hover:text-foreground"
                     }`}
                   >
                     {option.label}
@@ -177,7 +177,7 @@ export default function DateRangePicker({
             <div className="min-w-0 flex-1 overflow-x-auto p-3 sm:p-4">
               <div className="mb-2 flex items-center justify-between gap-3 px-1 text-xs text-muted">
                 <span>{from ? formatRangeDate(from) : "Start date"}</span>
-                <span className="text-gray-300">to</span>
+                <span className="text-muted">to</span>
                 <span>{to ? formatRangeDate(to) : "End date"}</span>
               </div>
               <DayPicker
@@ -194,7 +194,7 @@ export default function DateRangePicker({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--glass-border)] px-4 py-3">
             {error ? <p role="alert" className="w-full text-xs text-red-600">{error}</p> : <span className="text-xs text-muted">Select a preset or choose dates on the calendar.</span>}
             <div className="ml-auto flex items-center gap-2">
               <button type="button" onClick={cancelRange} className="btn-ghost px-3 py-2 text-xs">Cancel</button>

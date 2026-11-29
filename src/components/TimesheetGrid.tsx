@@ -116,13 +116,13 @@ function CommentHoverCard({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       style={{ position: "fixed", top, left, width, maxHeight: "min(280px, calc(100dvh - 16px))" }}
-      className="z-[110] overflow-hidden rounded-lg border border-gray-200 bg-white text-left shadow-2xl"
+      className="z-[110] overflow-hidden rounded-lg glass-strong text-left"
     >
-      <div className="border-b border-gray-100 bg-gray-50 px-3 py-2">
-        <p className="truncate text-xs font-semibold text-gray-800">{comment.label}</p>
+      <div className="border-b border-[color:var(--glass-border)] glass-inset px-3 py-2">
+        <p className="truncate text-xs font-semibold text-foreground">{comment.label}</p>
         <p className="text-[11px] text-muted">{comment.date}</p>
       </div>
-      <div className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words px-3 py-2.5 text-xs leading-relaxed text-gray-700">
+      <div className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words px-3 py-2.5 text-xs leading-relaxed text-foreground">
         {comment.text}
       </div>
     </div>,
@@ -700,24 +700,24 @@ export default function TimesheetGrid({
           onMouseEnter={() => setRulesExpanded(true)}
           onMouseLeave={() => setRulesExpanded(false)}
           onClick={() => setRulesExpanded((prev) => !prev)}
-          className="rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-sky-900 shadow-xs cursor-pointer transition-all duration-300 hover:shadow-md"
+          className="rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-sky-900 shadow-xs cursor-pointer transition-all duration-300 hover:shadow-md dark:border-sky-800/50 dark:bg-sky-950/40 dark:text-sky-100"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="text-base">💡</span>
               <h6 className="font-semibold text-sm">Timesheet Rules</h6>
             </div>
-            <span className="text-xs font-medium text-sky-700 bg-sky-100/80 px-2.5 py-1 rounded-full border border-sky-200 flex items-center gap-1">
+            <span className="text-xs font-medium text-sky-700 bg-sky-100/80 px-2.5 py-1 rounded-full border border-sky-200 flex items-center gap-1 dark:text-sky-200 dark:bg-sky-900/50 dark:border-sky-800/50">
               {rulesExpanded ? "Click/Hover to collapse ▲" : "Hover or click to view rules (7) ▼"}
             </span>
           </div>
 
           <div
             className={`transition-all duration-300 ease-in-out overflow-hidden ${
-              rulesExpanded ? "max-h-96 opacity-100 mt-3 pt-2 border-t border-sky-200/60" : "max-h-0 opacity-0 mt-0"
+              rulesExpanded ? "max-h-96 opacity-100 mt-3 pt-2 border-t border-sky-200/60 dark:border-sky-800/40" : "max-h-0 opacity-0 mt-0"
             }`}
           >
-            <ul className="text-xs space-y-1 list-disc pl-4 text-sky-950">
+            <ul className="text-xs space-y-1 list-disc pl-4 text-sky-950 dark:text-sky-100">
               <li>Each day should total to 7.75 hrs (excludes 45 minutes lunch break)</li>
               <li>If you are coming late or taking personal time off, input those hours for that day under &apos;PTO&apos;</li>
               <li>When you are banking that time on another day, put it as negative time under &apos;PTO BANKING&apos;</li>
@@ -737,57 +737,57 @@ export default function TimesheetGrid({
         }`}
       >
         {/* 1. PTO Summary */}
-        <div className="bg-white rounded-xl border border-gray-200/80 p-4 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center gap-2 text-blue-600 font-semibold text-sm pb-2.5 mb-2.5 border-b border-gray-100">
+        <div className="glass rounded-xl p-4 flex flex-col justify-between">
+          <div className="flex items-center gap-2 text-accent font-semibold text-sm pb-2.5 mb-2.5 border-b border-[color:var(--glass-border)]">
             <FaUserAlt className="h-4 w-4" />
             <span>PTO Summary</span>
           </div>
           <div className="grid grid-cols-3 text-center">
             <div>
               <p className="text-lg font-bold text-amber-500">{ptoHours.toFixed(2)}h</p>
-              <p className="text-[11px] text-gray-500 mt-1">PTO</p>
+              <p className="text-[11px] text-muted mt-1">PTO</p>
             </div>
             <div>
               <p className="text-lg font-bold text-amber-500">{ptoBankedHours.toFixed(2)}h</p>
-              <p className="text-[11px] text-gray-500 mt-1">PTO Banked</p>
+              <p className="text-[11px] text-muted mt-1">PTO Banked</p>
             </div>
             <div>
               <p className="text-lg font-bold text-amber-500">{ptoSum.toFixed(2)}h</p>
-              <p className="text-[11px] text-gray-500 mt-1">Total</p>
+              <p className="text-[11px] text-muted mt-1">Total</p>
             </div>
           </div>
         </div>
 
         {/* 2. Vacation Summary */}
-        <div className="bg-white rounded-xl border border-gray-200/80 p-4 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center gap-2 text-blue-600 font-semibold text-sm pb-2.5 mb-2.5 border-b border-gray-100">
+        <div className="glass rounded-xl p-4 flex flex-col justify-between">
+          <div className="flex items-center gap-2 text-accent font-semibold text-sm pb-2.5 mb-2.5 border-b border-[color:var(--glass-border)]">
             <FaUmbrella className="h-4 w-4" />
             <span>Vacation Summary</span>
           </div>
           <div className="text-center py-1">
             <p className="text-2xl font-bold text-cyan-500">{vacationHours.toFixed(2)}h</p>
-            <p className="text-[11px] text-gray-500 mt-1">Total Annual/Earned Leave Used</p>
+            <p className="text-[11px] text-muted mt-1">Total Annual/Earned Leave Used</p>
           </div>
         </div>
 
         {/* 3. Special Vacation */}
-        <div className="bg-white rounded-xl border border-gray-200/80 p-4 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center gap-2 text-blue-600 font-semibold text-sm pb-2.5 mb-2.5 border-b border-gray-100">
+        <div className="glass rounded-xl p-4 flex flex-col justify-between">
+          <div className="flex items-center gap-2 text-accent font-semibold text-sm pb-2.5 mb-2.5 border-b border-[color:var(--glass-border)]">
             <FaPlane className="h-4 w-4" />
             <span>Special Vacation</span>
           </div>
           <div className="grid grid-cols-3 text-center gap-1">
             <div>
               <p className="text-base font-bold text-amber-500">{specialVacationHours.toFixed(2)}h</p>
-              <p className="text-[10px] text-gray-500 mt-1 leading-tight">Special Vac. (Year)</p>
+              <p className="text-[10px] text-muted mt-1 leading-tight">Special Vac. (Year)</p>
             </div>
             <div>
               <p className="text-base font-bold text-amber-500">{specialVacationBankedHours.toFixed(2)}h</p>
-              <p className="text-[10px] text-gray-500 mt-1 leading-tight">Banked (Year)</p>
+              <p className="text-[10px] text-muted mt-1 leading-tight">Banked (Year)</p>
             </div>
             <div>
               <p className="text-base font-bold text-amber-500">{specialVacationTotal.toFixed(2)}h</p>
-              <p className="text-[10px] text-gray-500 mt-1 leading-tight">Total (Year)</p>
+              <p className="text-[10px] text-muted mt-1 leading-tight">Total (Year)</p>
             </div>
           </div>
         </div>
@@ -796,35 +796,35 @@ export default function TimesheetGrid({
             {% if session.role == 'admin' %} card exactly, even when the
             admin is viewing their own editable grid, not just read-only. */}
         {isAdminViewer && (
-          <div className="bg-white rounded-xl border border-gray-200/80 p-4 shadow-sm flex flex-col justify-between">
-            <div className="flex items-center gap-2 text-blue-600 font-semibold text-sm pb-2.5 mb-2.5 border-b border-gray-100">
+          <div className="glass rounded-xl p-4 flex flex-col justify-between">
+            <div className="flex items-center gap-2 text-accent font-semibold text-sm pb-2.5 mb-2.5 border-b border-[color:var(--glass-border)]">
               <FaPlusCircle className="h-4 w-4" />
               <span>Overtime Summary (This Month)</span>
             </div>
             <div className="text-center py-1">
               <p className="text-2xl font-bold text-red-600">{overtimeTotal.toFixed(2)}h</p>
-              <p className="text-[11px] text-gray-500 mt-1">Total Overtime Logged</p>
+              <p className="text-[11px] text-muted mt-1">Total Overtime Logged</p>
             </div>
           </div>
         )}
 
         {/* 4. Summary */}
-        <div className="bg-white rounded-xl border border-gray-200/80 p-4 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between text-blue-600 font-semibold text-sm pb-2.5 mb-2.5 border-b border-gray-100">
+        <div className="glass rounded-xl p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between text-accent font-semibold text-sm pb-2.5 mb-2.5 border-b border-[color:var(--glass-border)]">
             <span>Summary</span>
           </div>
           <div className="grid grid-cols-3 text-center">
             <div>
-              <p className="text-lg font-bold text-blue-600">{monthlyTotal.toFixed(2)}</p>
-              <p className="text-[11px] text-gray-500 mt-1">Month Total</p>
+              <p className="text-lg font-bold text-accent">{monthlyTotal.toFixed(2)}</p>
+              <p className="text-[11px] text-muted mt-1">Month Total</p>
             </div>
             <div>
               <p className="text-lg font-bold text-emerald-600">{currentWeekTotal.toFixed(2)}</p>
-              <p className="text-[11px] text-gray-500 mt-1">Week Total</p>
+              <p className="text-[11px] text-muted mt-1">Week Total</p>
             </div>
             <div>
               <p className="text-lg font-bold text-cyan-500">{avgDailyHours.toFixed(2)}</p>
-              <p className="text-[11px] text-gray-500 mt-1">Avg Daily</p>
+              <p className="text-[11px] text-muted mt-1">Avg Daily</p>
             </div>
           </div>
         </div>
@@ -833,7 +833,7 @@ export default function TimesheetGrid({
       {/* 4. Project Selection Dropdown */}
       {!readOnly && (
         <div className="glass !p-0 overflow-visible rounded-xl">
-          <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
+          <div className="px-5 py-3 border-b border-[color:var(--glass-border)] flex items-center justify-between">
             <h6 className="font-semibold text-accent text-sm">Project Selection</h6>
             <span className="text-xs text-muted">
               Search by name, number, client, or category to add project row
@@ -857,7 +857,7 @@ export default function TimesheetGrid({
         <table className="text-xs border-collapse min-w-max">
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 bg-[#212529] text-white px-3 py-2 text-left min-w-[220px] border-b border-gray-200">
+              <th className="sticky left-0 z-10 bg-[#212529] text-white px-3 py-2 text-left min-w-[220px] border-b border-[color:var(--glass-border)]">
                 Project / Category
               </th>
               {dateInfo.map((d) => {
@@ -871,11 +871,11 @@ export default function TimesheetGrid({
                 return (
                   <th
                     key={d.date}
-                    className={`px-2 py-2 text-center border-b border-gray-200 min-w-[64px] ${
+                    className={`px-2 py-2 text-center border-b border-[color:var(--glass-border)] min-w-[64px] ${
                       weekend
-                        ? "text-red-700 bg-red-50"
+                        ? "text-red-700 bg-red-50 dark:text-red-300 dark:bg-red-950/30"
                         : isFullDay
-                        ? "text-emerald-700 bg-emerald-50"
+                        ? "text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/30"
                         : "text-muted"
                     }`}
                   >
@@ -887,14 +887,14 @@ export default function TimesheetGrid({
                         bottom of the grid, which made it easy to miss on a
                         wide, horizontally-scrolling table. */}
                     {!readOnly && isLocked && (
-                      <span className="mt-1 inline-block text-[9px] text-emerald-700 border border-emerald-200 rounded-full px-1.5 py-0.5 bg-emerald-50">
+                      <span className="mt-1 inline-block text-[9px] text-emerald-700 border border-emerald-200 rounded-full px-1.5 py-0.5 bg-emerald-50 dark:text-emerald-300 dark:border-emerald-800/50 dark:bg-emerald-950/40">
                         Locked
                       </span>
                     )}
                     {weekGated && (
                       <span
                         title="Submit every weekday of the previous week first to unlock this week."
-                        className="mt-1 inline-flex items-center gap-1 text-[9px] text-amber-700 border border-amber-200 rounded-full px-1.5 py-0.5 bg-amber-50"
+                        className="mt-1 inline-flex items-center gap-1 text-[9px] text-amber-700 border border-amber-200 rounded-full px-1.5 py-0.5 bg-amber-50 dark:text-amber-300 dark:border-amber-800/50 dark:bg-amber-950/40"
                       >
                         <FaLock className="h-2 w-2" /> Week locked
                       </span>
@@ -902,7 +902,7 @@ export default function TimesheetGrid({
                     {mismatchGated && (
                       <span
                         title="A project's hours don't match its saved comment breakdown. Fix the highlighted cell (either edit the comment to match, or re-save it) before submitting."
-                        className="mt-1 inline-flex items-center gap-1 text-[9px] text-red-700 border border-red-200 rounded-full px-1.5 py-0.5 bg-red-50"
+                        className="mt-1 inline-flex items-center gap-1 text-[9px] text-red-700 border border-red-200 rounded-full px-1.5 py-0.5 bg-red-50 dark:text-red-300 dark:border-red-800/50 dark:bg-red-950/40"
                       >
                         <FaExclamationTriangle className="h-2 w-2" /> Mismatch
                       </span>
@@ -920,11 +920,11 @@ export default function TimesheetGrid({
                   </th>
                 );
               })}
-              <th className="px-2 py-2 border-b border-gray-200 bg-sky-50 min-w-[70px]">Total</th>
+              <th className="px-2 py-2 border-b border-[color:var(--glass-border)] bg-sky-50 dark:bg-sky-950/30 min-w-[70px]">Total</th>
               {!readOnly && (
                 <>
-                  <th className="px-2 py-2 border-b border-gray-200 min-w-[60px]"></th>
-                  <th className="px-2 py-2 border-b border-gray-200 min-w-[180px] text-left">
+                  <th className="px-2 py-2 border-b border-[color:var(--glass-border)] min-w-[60px]"></th>
+                  <th className="px-2 py-2 border-b border-[color:var(--glass-border)] min-w-[180px] text-left">
                     Comment
                   </th>
                 </>
@@ -938,11 +938,11 @@ export default function TimesheetGrid({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: Math.min(ri * 0.01, 0.3) }}
-                className="border-b border-gray-100 hover:bg-gray-50"
+                className="border-b border-[color:var(--glass-border)] hover:bg-accent/5"
               >
                 <td
                   title={row.label}
-                  className="sticky left-0 z-10 bg-white px-3 py-2 min-w-[220px] max-w-[280px] overflow-hidden border-r border-gray-100"
+                  className="sticky left-0 z-10 bg-[var(--background)] px-3 py-2 min-w-[220px] max-w-[280px] overflow-hidden border-r border-[color:var(--glass-border)]"
                 >
                   {row.target.projectId ? (
                     <div className="space-y-0.5 leading-tight">
@@ -1019,13 +1019,13 @@ export default function TimesheetGrid({
                       key={d.date}
                       className={`px-1 py-1 text-center ${
                         leaveLocked
-                          ? "bg-indigo-50"
+                          ? "bg-indigo-50 dark:bg-indigo-950/30"
                           : systemManaged
-                          ? "bg-gray-50"
+                          ? "bg-gray-50 dark:bg-white/5"
                           : weekend
-                          ? "bg-red-50"
+                          ? "bg-red-50 dark:bg-red-950/20"
                           : isFullDay
-                          ? "bg-emerald-50"
+                          ? "bg-emerald-50 dark:bg-emerald-950/20"
                           : ""
                       }`}
                     >
@@ -1099,7 +1099,7 @@ export default function TimesheetGrid({
                                 ? "bg-red-500 text-white animate-pulse"
                                 : commentPresent
                                 ? "bg-sky-500 text-white"
-                                : "bg-gray-200 text-gray-500 hover:bg-gray-300"
+                                : "bg-gray-200 text-gray-600 hover:bg-gray-300 dark:bg-white/10 dark:text-muted dark:hover:bg-white/20"
                             } ${isLocked ? "opacity-50 cursor-not-allowed" : ""}`}
                           >
                             <FaCommentAlt className="h-2 w-2" />
@@ -1112,7 +1112,7 @@ export default function TimesheetGrid({
                             onClick={() => openComment(row.key, row.target, d.date)}
                             onMouseEnter={(event) => showCommentHover(event, row.label, d.date, commentTooltip)}
                             onMouseLeave={dismissCommentHoverSoon}
-                            className="h-5 w-5 rounded flex items-center justify-center text-[9px] bg-sky-100 text-sky-700 hover:bg-sky-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 shrink-0"
+                            className="h-5 w-5 rounded flex items-center justify-center text-[9px] bg-sky-100 text-sky-700 hover:bg-sky-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 shrink-0 dark:bg-sky-900/50 dark:text-sky-300 dark:hover:bg-sky-900/70"
                           >
                             <FaCommentAlt className="h-2 w-2" />
                           </button>
@@ -1130,7 +1130,7 @@ export default function TimesheetGrid({
                       {systemManaged && commentPresent && (
                         <p
                           title={commentTooltip}
-                          className="w-14 truncate text-center text-[9px] leading-tight text-gray-500"
+                          className="w-14 truncate text-center text-[9px] leading-tight text-muted"
                         >
                           {commentTooltip}
                         </p>
@@ -1150,7 +1150,7 @@ export default function TimesheetGrid({
                           type="button"
                           title="Remove Project Row"
                           onClick={() => handleRemoveProject(row.target.projectId as string)}
-                          className="text-red-600 hover:text-red-700 p-1.5 rounded-md hover:bg-red-50 transition-colors"
+                          className="text-danger hover:text-danger p-1.5 rounded-md hover:bg-danger/10 transition-colors"
                         >
                           <FaTrash className="h-3 w-3" />
                         </button>
@@ -1174,8 +1174,8 @@ export default function TimesheetGrid({
               </motion.tr>
             ))}
 
-            <tr className="bg-amber-50 font-semibold">
-              <td className="sticky left-0 z-10 bg-amber-50 px-3 py-1.5 border-r border-amber-100">Daily Total</td>
+            <tr className="bg-amber-50 dark:bg-amber-950/30 font-semibold">
+              <td className="sticky left-0 z-10 bg-amber-50 dark:bg-amber-950/60 px-3 py-1.5 border-r border-amber-100 dark:border-amber-800/40">Daily Total</td>
               {dateInfo.map((d) => (
                 <td key={d.date} className="px-2 py-1.5 text-center">
                   {(dailyRegularTotals[d.date] ?? 0).toFixed(2)}
@@ -1190,13 +1190,13 @@ export default function TimesheetGrid({
               </td>
               {!readOnly && (
                 <>
-                  <td className="bg-amber-50" />
-                  <td className="bg-amber-50" />
+                  <td className="bg-amber-50 dark:bg-amber-950/30" />
+                  <td className="bg-amber-50 dark:bg-amber-950/30" />
                 </>
               )}
             </tr>
-            <tr className="bg-red-50 font-semibold">
-              <td className="sticky left-0 z-10 bg-red-50 px-3 py-1.5 border-r border-red-100 text-red-700">Overtime</td>
+            <tr className="bg-red-50 dark:bg-red-950/30 font-semibold">
+              <td className="sticky left-0 z-10 bg-red-50 dark:bg-red-950/60 px-3 py-1.5 border-r border-red-100 dark:border-red-800/40 text-red-700 dark:text-red-300">Overtime</td>
               {dateInfo.map((d) => (
                 <td key={d.date} className="px-2 py-1.5 text-center">
                   {computeDailyOvertime(d.date, dailyTotals[d.date] ?? 0).toFixed(2)}
@@ -1205,8 +1205,8 @@ export default function TimesheetGrid({
               <td className="px-2 py-1.5 text-center">{overtimeTotal.toFixed(2)}</td>
               {!readOnly && (
                 <>
-                  <td className="bg-red-50" />
-                  <td className="bg-red-50" />
+                  <td className="bg-red-50 dark:bg-red-950/30" />
+                  <td className="bg-red-50 dark:bg-red-950/30" />
                 </>
               )}
             </tr>

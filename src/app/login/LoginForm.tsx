@@ -46,7 +46,7 @@ function ForgotPasswordModal({ open, onClose }: { open: boolean; onClose: () => 
         Enter your username below to request a password reset.
       </p>
       {submitted && (
-        <div className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 mb-4">
+        <div className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 mb-4 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/50">
           Request sent. Your admin has been notified and will reset your password and share the
           new one with you directly.
         </div>
@@ -108,7 +108,7 @@ export default function LoginForm({ timeoutNotice }: { timeoutNotice?: boolean }
         <motion.p
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: "auto" }}
-          className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4"
+          className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4 dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800/50"
         >
           You were signed out after 30 minutes of inactivity. Please sign in again.
         </motion.p>
@@ -146,8 +146,7 @@ export default function LoginForm({ timeoutNotice }: { timeoutNotice?: boolean }
           <button
             type="button"
             onClick={() => setForgotOpen(true)}
-            className="text-xs hover:underline"
-            style={{ color: "#667eea" }}
+            className="text-xs text-accent hover:underline"
           >
             Forgot Password?
           </button>
@@ -157,7 +156,7 @@ export default function LoginForm({ timeoutNotice }: { timeoutNotice?: boolean }
           <motion.p
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            className="text-sm text-danger bg-danger/10 border border-danger/30 rounded-lg px-3 py-2"
           >
             {state.error}
           </motion.p>

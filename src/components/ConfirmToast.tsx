@@ -30,12 +30,12 @@ export default function ConfirmToast({
         scale: visible ? 1 : 0.96,
       }}
       transition={{ duration: 0.2 }}
-      className="bg-white rounded-xl shadow-lg border border-gray-200 px-4 py-3.5 max-w-sm w-full flex flex-col gap-3"
+      className="glass-strong rounded-xl px-4 py-3.5 max-w-sm w-full flex flex-col gap-3"
       style={{ borderLeft: "4px solid #f59e0b" }}
     >
       <div className="flex items-start gap-2.5">
         <FaExclamationTriangle className="h-4 w-4 text-amber-500 mt-0.5 shrink-0" />
-        <p className="text-sm text-gray-800">{message}</p>
+        <p className="text-sm text-foreground">{message}</p>
       </div>
       <div className="flex justify-end gap-2">
         <button

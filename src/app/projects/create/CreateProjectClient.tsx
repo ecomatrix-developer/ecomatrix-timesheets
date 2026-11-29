@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -141,7 +141,7 @@ function blankRow(v3: boolean): RowState {
  *    (free-typed project number/client name, no scope picker).
  *  - patch_9 run, patch_11 not yet: the v3.0 form (client picker, scope
  *    chips, system-generated number on save) — unchanged from before.
- *  - Both run (`fullV3`): the new horizontal "type → number → client →
+ *  - Both run (`fullV3`): the new horizontal "type â†’ number â†’ client â†’
  *    name" layout from Abeer's 2026-11-21 request, with a live preview
  *    string, Billable/Non-billable, and a reduced Marketing & BD variant
  *    (name/status/billable/description only — no number/client fields,
@@ -289,7 +289,7 @@ export default function CreateProjectClient({
         <label className="text-sm text-muted mb-1 block">
           Visible To *{" "}
           {everyone && <span className="font-normal text-muted">(everyone)</span>}
-          {empty && <span className="font-normal text-red-600">(select at least one)</span>}
+          {empty && <span className="font-normal text-danger">(select at least one)</span>}
         </label>
         <div className="flex flex-wrap gap-2">
           {USER_TYPE_OPTIONS.map((o) => {
@@ -302,7 +302,7 @@ export default function CreateProjectClient({
                 className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                   checked
                     ? "bg-accent text-white border-accent"
-                    : "bg-white text-muted border-gray-200 hover:border-gray-300"
+                    : "glass-inset text-muted border-[color:var(--glass-border)] hover:border-accent/40"
                 }`}
               >
                 {o.label}
@@ -427,7 +427,7 @@ export default function CreateProjectClient({
             ? "Project number auto-fills — edit it if needed."
             : v3
             ? "ECO Matrix number is assigned automatically on save."
-            : "Use “Add New” to create several projects at once."}
+            : "Use “Add New” to create several projects at once."}
         </p>
       </div>
 
@@ -447,7 +447,7 @@ export default function CreateProjectClient({
                   <button
                     type="button"
                     onClick={() => removeRow(row._id)}
-                    className="text-red-600 hover:text-red-700 p-1"
+                    className="text-danger hover:text-danger p-1"
                     title="Remove this project"
                   >
                     <FaTrash className="h-3 w-3" />
@@ -470,7 +470,7 @@ export default function CreateProjectClient({
                             className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                               checked
                                 ? "bg-accent text-white border-accent"
-                                : "bg-white text-muted border-gray-200 hover:border-gray-300"
+                                : "glass-inset text-muted border-[color:var(--glass-border)] hover:border-accent/40"
                             }`}
                           >
                             {o.label}
@@ -574,11 +574,11 @@ export default function CreateProjectClient({
                         </div>
                       </div>
 
-                      <div className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-700 mb-0.5">
+                      <div className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 dark:border-sky-800/40 dark:bg-sky-950/30">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-700 mb-0.5 dark:text-sky-300">
                           Preview
                         </p>
-                        <p className="text-sm text-gray-700 break-words">{buildPreview(row)}</p>
+                        <p className="text-sm text-foreground break-words">{buildPreview(row)}</p>
                       </div>
                     </>
                   )}
@@ -735,7 +735,7 @@ export default function CreateProjectClient({
                               className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                                 checked
                                   ? "bg-accent text-white border-accent"
-                                  : "bg-white text-muted border-gray-200 hover:border-gray-300"
+                                  : "glass-inset text-muted border-[color:var(--glass-border)] hover:border-accent/40"
                               }`}
                             >
                               {s.name}

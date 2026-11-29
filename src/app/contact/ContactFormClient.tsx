@@ -144,7 +144,7 @@ export default function ContactFormClient({
             <input
               value={name}
               disabled
-              className="glass-input w-full px-3 py-2 bg-gray-50 text-muted"
+              className="glass-input w-full px-3 py-2 text-muted"
             />
           </div>
           <div>
@@ -171,11 +171,11 @@ export default function ContactFormClient({
         </motion.form>
 
         <div className="glass !p-0 overflow-hidden flex flex-col">
-          <div className="px-5 py-4 border-b border-gray-100">
+          <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
             <h2 className="font-semibold flex items-center gap-2">
               <FaHistory className="text-accent h-4 w-4" /> Your Past Messages ({pastMessages.length})
               {repliedCount > 0 && (
-                <span className="text-xs font-normal text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                <span className="text-xs font-normal text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/50">
                   {repliedCount} replied
                 </span>
               )}
@@ -190,10 +190,10 @@ export default function ContactFormClient({
                 const thread = localThreads[m.id] ?? [];
                 const expanded = expandedIds.has(m.id);
                 return (
-                  <div key={m.id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                  <div key={m.id} className="rounded-xl glass-inset p-4">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                       {m.source === "password_reset" && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800/50">
                           <FaKey className="h-2.5 w-2.5" /> Password Reset
                         </span>
                       )}
@@ -226,17 +226,17 @@ export default function ContactFormClient({
                                   className={`rounded-lg px-3 py-2 max-w-[90%] ${
                                     isMe
                                       ? "bg-accent/10 border border-accent/20 ml-auto"
-                                      : "bg-gray-50 border border-gray-200"
+                                      : "bg-black/5 dark:bg-white/5 border border-[color:var(--glass-border)]"
                                   }`}
                                 >
                                   <p
                                     className={`text-[10px] font-semibold uppercase tracking-wide mb-0.5 ${
-                                      isMe ? "text-accent" : "text-gray-500"
+                                      isMe ? "text-accent" : "text-muted"
                                     }`}
                                   >
                                     {isMe ? "You" : msg.sender_name} · {formatDateTime(msg.created_at)}
                                   </p>
-                                  <p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{msg.message}</p>
+                                  <p className="text-sm text-foreground whitespace-pre-wrap break-words">{msg.message}</p>
                                 </div>
                               );
                             })}

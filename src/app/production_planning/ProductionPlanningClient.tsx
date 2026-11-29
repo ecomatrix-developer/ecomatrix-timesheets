@@ -2,28 +2,43 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { FaCalendarAlt, FaChevronLeft, FaChevronRight, FaArrowLeft, FaTrash, FaSyncAlt, FaPaperPlane } from "react-icons/fa";
+import { format, parseISO } from "date-fns";
+import { FaCalendarAlt, FaChevronLeft, FaChevronRight, FaArrowLeft, FaTrash, FaSyncAlt, FaPaperPlane, FaPen } from "react-icons/fa";
 import SearchableProjectSelect from "@/components/SearchableProjectSelect";
+import DatePicker from "@/components/DatePicker";
 import { toast } from "@/lib/toast";
 import {
   getProductionPlanWeekAction,
   pinProductionPlanProjectAction,
   unpinProductionPlanProjectAction,
-  updateProductionPlanManualHoursAction,
+  updateProductionPlanOverlayAction,
+  updateProductionPlanProjectEtaAction,
   finalizeProductionPlanAction,
 } from "@/app/(actions)/productionPlanActions";
 import { getDateInfoForMonth, todayYearMonth } from "@/lib/dateUtils";
-import { PRODUCTION_PLAN_WEEKLY_CAPACITY } from "@/lib/constants";
+import { PRODUCTION_PLAN_WEEKLY_CAPACITY, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
 import type { ProductionPlanWeek, ProductionPlanRow } from "@/lib/data";
 import type { Project, PublicUser } from "@/lib/types";
+
+function isSystemManagedCategory(label: string | null): boolean {
+  return (SYSTEM_MANAGED_CATEGORIES as readonly string[]).includes(label ?? "");
+}
 
 // Abeer, 2026-11-29 (round 2): "it should be like as soon as users fills
 // hour in thier timesheets it should be visible there... real time
 // connected... but only those which are not submitted only them which
-// are added by users in their grid will be visible here" — this page no
-// longer stores admin-typed numbers. Every cell is a live read of each
-// employee's own unsubmitted timesheet hours for the clicked week,
-// refetched fresh every time the week is opened or manually refreshed.
+// are added by users in their grid will be visible here" — every cell is
+// a live read of each employee's own timesheet hours for the clicked
+// week, refetched fresh every time the week is opened or manually
+// refreshed.
+// Abeer, 2026-11-30: "make all the fields editable... admin can edit the
+// existing hours of an employee... should not reflect back to the
+// respective users" — added an explicit Edit mode toggle (off by
+// default): while on, every project cell and every Training/Research,
+// Overhead, PTO, PTO BANKING cell becomes editable, even ones that
+// already show an employee's own live hours. This only ever writes to
+// the separate production_plan_manual_hours overlay table — the
+// employee's own Timesheet grid is never touched.
 export default function ProductionPlanningClient({
   projects,
   employees,
@@ -38,6 +53,7 @@ export default function ProductionPlanningClient({
   const [weekStart, setWeekStart] = useState<string | null>(null);
   const [week, setWeek] = useState<ProductionPlanWeek | null>(null);
   const [loading, setLoading] = useState(false);
+  const [editMode, setEditMode] = useState(false);
 
   const dateInfo = useMemo(() => getDateInfoForMonth(calYear, calMonth), [calYear, calMonth]);
   const leadingBlanks = dateInfo.length > 0 ? dateInfo[0].weekday : 0; // 0=Mon ... 6=Sun
@@ -70,12 +86,14 @@ export default function ProductionPlanningClient({
 
   async function openWeek(monday: string) {
     setWeekStart(monday);
+    setEditMode(false);
     await loadWeek(monday);
   }
 
   function backToCalendar() {
     setWeekStart(null);
     setWeek(null);
+    setEditMode(false);
     router.refresh();
   }
 
@@ -99,26 +117,53 @@ export default function ProductionPlanningClient({
     await loadWeek(weekStart);
   }
 
-  // Abeer, 2026-11-29: "when that project is added, superadmins and
-  // admins can add the hours as well to the emp so make that enable" —
-  // optimistic local update first (so it doesn't feel laggy), then saved;
-  // getProductionPlanWeek never lets this override a real live entry, so
-  // there's no risk of an admin's number silently hiding an employee's own.
+  // Abeer, 2026-11-30: optimistic local update first (so it doesn't feel
+  // laggy), then saved to the overlay table — getProductionPlanWeek now
+  // lets this win over a real live entry on purpose (Edit mode only), but
+  // it can never reach the employee's own Timesheet grid, which reads
+  // exclusively from timesheet_entries.
   const [, startSaveTransition] = useTransition();
-  function handleManualHoursChange(projectId: string, employeeId: string, hours: number) {
+  function handleOverlayHoursChange(row: ProductionPlanRow, employeeId: string, hours: number) {
     setWeek((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
         rows: prev.rows.map((r) =>
-          r.projectId === projectId ? { ...r, entries: { ...r.entries, [employeeId]: hours } } : r
+          r.key === row.key
+            ? {
+                ...r,
+                entries: { ...r.entries, [employeeId]: hours },
+                overriddenEmployeeIds: r.overriddenEmployeeIds.includes(employeeId)
+                  ? r.overriddenEmployeeIds
+                  : [...r.overriddenEmployeeIds, employeeId],
+              }
+            : r
         ),
       };
     });
     if (!weekStart) return;
+    const target = row.projectId ? { projectId: row.projectId } : { category: row.label as string };
     startSaveTransition(async () => {
-      const result = await updateProductionPlanManualHoursAction(weekStart, projectId, employeeId, hours);
+      const result = await updateProductionPlanOverlayAction(weekStart, target, employeeId, hours);
       if (!result.success) toast.error(result.error ?? "Could not save.");
+    });
+  }
+
+  // Abeer, 2026-11-30: "add one project ETA... for that particular
+  // project so it will be for that week itself and nowhere else" —
+  // per-week, per-project, same optimistic-then-save pattern as above.
+  function handleEtaChange(projectId: string, etaDate: string) {
+    setWeek((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        rows: prev.rows.map((r) => (r.projectId === projectId ? { ...r, eta: etaDate || null } : r)),
+      };
+    });
+    if (!weekStart) return;
+    startSaveTransition(async () => {
+      const result = await updateProductionPlanProjectEtaAction(weekStart, projectId, etaDate || null);
+      if (!result.success) toast.error(result.error ?? "Could not save the ETA.");
     });
   }
 
@@ -171,11 +216,21 @@ export default function ProductionPlanningClient({
             </h1>
           </div>
           <div className="flex items-center gap-2">
+            {/* Abeer, 2026-11-30: "once the super admin or admin clicks on
+                editing, then all the rows... will be editable" — a single
+                gate for every editable cell in the grid below. */}
+            <button
+              onClick={() => setEditMode((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs sm:text-sm ${editMode ? "btn-primary" : "btn-ghost"}`}
+              title="Edit this week's plan for planning purposes only — never changes an employee's own Timesheet"
+            >
+              <FaPen className="h-3 w-3" /> {editMode ? "Done Editing" : "Edit"}
+            </button>
             <button
               onClick={() => loadWeek(weekStart)}
               disabled={loading}
               className="btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs sm:text-sm"
-              title="Refresh — pulls each employee's latest unsubmitted timesheet hours"
+              title="Refresh — pulls each employee's latest timesheet hours"
             >
               <FaSyncAlt className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Refresh
             </button>
@@ -187,15 +242,16 @@ export default function ProductionPlanningClient({
               onClick={handleFinalize}
               disabled={finalizing || !week}
               className="btn-primary inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs sm:text-sm"
-              title="Email the complete current grid as a snapshot"
+              title="Email the complete current grid as a snapshot to every employee shown here"
             >
               <FaPaperPlane className="h-3 w-3" /> {finalizing ? "Sending…" : "Finalize Planning"}
             </button>
           </div>
         </div>
         <p className="hidden sm:block text-xs text-muted mb-1.5">
-          Live from everyone&apos;s own Timesheet grid — not-yet-submitted hours only; once a day is submitted, it
-          drops off this view.
+          Live from everyone&apos;s own Timesheet grid. Most categories drop off once a day is submitted — Annual/Earned
+          Leave, Special Vacation, Sick Leave, Special Vacation Banking and Unpaid Leave stay visible either way. Click
+          Edit to override any cell for planning purposes only; it never changes an employee&apos;s own timesheet.
         </p>
 
         {loading || !week ? (
@@ -205,42 +261,15 @@ export default function ProductionPlanningClient({
             <div className="mb-1.5 max-w-md">
               <SearchableProjectSelect projects={projects} onSelectProject={handlePinProject} addedProjectIds={pinnedProjectIds} />
             </div>
-            {/* Abeer, 2026-11-29 (round 3): "make this a complete width
-                page and responsive across all screens and devices...
-                right now its not showing properly" — the root cause was
-                `border-collapse` combined with `sticky` cells, a known
-                broken pairing (sticky cells lose/duplicate borders and
-                don't fully cover what scrolls under them). Switched to
-                the same plain divide-y + solid-background-sticky pattern
-                already proven elsewhere in this app (e.g.
-                LeaveOverviewClient's table) — no border-collapse, and
-                `glass !p-0` + `overflow-x-auto` already makes this
-                naturally full-width and horizontally scrollable on any
-                screen size, same as every other data table in the app. */}
-            {/* Abeer, 2026-11-29 (round 5): "the inside grid of that
-                production planning page... no scrolling" — rows shrunk
-                (py-2/py-2.5 -> py-1) so every always-shown category +
-                project row fits in noticeably less height, and the panel
-                now caps its own height and scrolls internally
-                (overflow-y-auto + sticky header) instead of ever pushing
-                the whole page past one screen — same pattern the
-                Timesheet grid itself already uses for a tall grid. */}
-            {/* Abeer, 2026-11-29 (round 6): "make the length fix
-                completely so that not scrolling up and below" — every
-                row shrunk again (py-1 -> py-0.5, uniform text-[11px]
-                instead of scaling up on larger screens) and the panel's
-                own height allowance widened (less height reserved for
-                the now much shorter header above it) so the real content
-                height comfortably clears it instead of just barely
-                missing and still triggering the internal scrollbar. */}
             <div className="glass !p-0 overflow-hidden w-full">
               <div className="overflow-auto scrollbar-x-thin scrollbar-y-thin max-h-[calc(100vh-10rem)]">
                 <table className="w-full text-[11px] sm:text-xs">
-                  <thead className="bg-gray-50 text-left text-[10px] uppercase tracking-wide text-muted sticky top-0 z-20">
+                  <thead className="bg-[var(--background)] text-left text-[10px] uppercase tracking-wide text-muted sticky top-0 z-20">
                     <tr>
-                      <th className="px-2 py-1 sticky left-0 bg-gray-50 z-30 min-w-[150px] sm:min-w-[200px]">
+                      <th className="px-2 py-1 sticky left-0 bg-[var(--background)] z-30 min-w-[150px] sm:min-w-[200px]">
                         Projects Tag
                       </th>
+                      <th className="px-2 py-1 text-center min-w-[90px]">ETA</th>
                       {employees.map((emp) => (
                         <th key={emp.id} className="px-1.5 py-1 text-center min-w-[52px] sm:min-w-[64px]">
                           {emp.name}
@@ -250,10 +279,10 @@ export default function ProductionPlanningClient({
                       <th className="px-1 py-1"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-[color:var(--glass-border)]">
                     {week.rows.length === 0 ? (
                       <tr>
-                        <td colSpan={employees.length + 3} className="px-4 py-4 text-center text-muted">
+                        <td colSpan={employees.length + 4} className="px-4 py-4 text-center text-muted">
                           No unsubmitted hours logged for this week yet.
                         </td>
                       </tr>
@@ -267,30 +296,47 @@ export default function ProductionPlanningClient({
                         // their own Timesheet grid; flagged here so it's
                         // obvious at a glance which rows still need that.
                         const isPinnedAwaitingHours = !!r.projectId && total === 0;
+                        // Abeer, 2026-11-30: project rows are always
+                        // editable in Edit mode; category rows only if
+                        // they're one of the 4 freely-editable ones
+                        // (Training/Research, Overhead, PTO, PTO
+                        // BANKING) — the 6 system-managed leave/holiday
+                        // rows stay read-only always, they're real
+                        // synced leave facts, not a plan.
+                        const rowIsEditable = !!r.projectId || !isSystemManagedCategory(r.label);
+                        const canEditThisRow = editMode && rowIsEditable;
                         return (
-                          <tr key={r.key} className={isPinnedAwaitingHours ? "bg-amber-50/70" : undefined}>
+                          <tr key={r.key} className={isPinnedAwaitingHours ? "bg-amber-50/70 dark:bg-amber-950/30" : undefined}>
                             <td
                               className={`px-2 py-0.5 font-medium whitespace-nowrap sticky left-0 z-10 ${
-                                isPinnedAwaitingHours ? "bg-amber-50/70" : "bg-white"
+                                isPinnedAwaitingHours ? "bg-amber-50/70 dark:bg-amber-950/60" : "bg-[var(--background)]"
                               }`}
                             >
                               {rowLabel(r)}
                               {isPinnedAwaitingHours && (
-                                <span className="ml-1.5 text-[10px] font-normal text-amber-700">(awaiting hours)</span>
+                                <span className="ml-1.5 text-[10px] font-normal text-amber-700 dark:text-amber-300">(awaiting hours)</span>
+                              )}
+                            </td>
+                            <td className="px-1 py-0.5 text-center whitespace-nowrap">
+                              {!r.projectId ? (
+                                <span className="text-muted opacity-30">—</span>
+                              ) : editMode ? (
+                                <DatePicker
+                                  value={r.eta ?? ""}
+                                  onChange={(v) => handleEtaChange(r.projectId as string, v)}
+                                  placeholder="Set ETA"
+                                  className="min-w-[130px] text-[11px]"
+                                />
+                              ) : r.eta ? (
+                                format(parseISO(r.eta), "LLL d, yyyy")
+                              ) : (
+                                <span className="text-muted opacity-50">—</span>
                               )}
                             </td>
                             {employees.map((emp) => {
                               const isLive = r.liveEmployeeIds.includes(emp.id);
-                              // Abeer, 2026-11-29: "when that project is
-                              // added, superadmins and admins can add the
-                              // hours as well to the emp so make that
-                              // enable" — editable for any project row's
-                              // cell that isn't already live from the
-                              // employee's own timesheet; category rows
-                              // (Sick Leave, Annual/Earned Leave, etc.)
-                              // stay read-only always, they're real
-                              // approved-leave data, not a plan.
-                              if (r.projectId && !isLive) {
+                              const isOverridden = r.overriddenEmployeeIds.includes(emp.id);
+                              if (canEditThisRow) {
                                 return (
                                   <td key={emp.id} className="px-0.5 py-0.5 text-center">
                                     <input
@@ -300,16 +346,21 @@ export default function ProductionPlanningClient({
                                       defaultValue={r.entries[emp.id] || ""}
                                       onBlur={(e) => {
                                         const hours = e.target.value.trim() === "" ? 0 : Number(e.target.value);
-                                        handleManualHoursChange(r.projectId as string, emp.id, hours);
+                                        handleOverlayHoursChange(r, emp.id, hours);
                                       }}
                                       className="w-11 text-center rounded px-1 py-0.5 text-[11px] glass-input no-spinner"
                                     />
                                   </td>
                                 );
                               }
+                              const title = isOverridden
+                                ? "Admin override — for planning only, this employee's own timesheet is unchanged"
+                                : isLive
+                                ? "From this employee's own timesheet"
+                                : undefined;
                               return (
-                                <td key={emp.id} className="px-1.5 py-0.5 text-center" title={isLive ? "From this employee's own timesheet" : undefined}>
-                                  {r.entries[emp.id] ? r.entries[emp.id] : <span className="text-gray-300">—</span>}
+                                <td key={emp.id} className="px-1.5 py-0.5 text-center" title={title}>
+                                  {r.entries[emp.id] ? r.entries[emp.id] : <span className="text-muted opacity-50">—</span>}
                                 </td>
                               );
                             })}
@@ -319,7 +370,7 @@ export default function ProductionPlanningClient({
                                 <button
                                   onClick={() => handleUnpinProject(r.projectId as string)}
                                   title="Remove this pinned (empty) row"
-                                  className="text-red-600 hover:text-red-700"
+                                  className="text-danger hover:opacity-80"
                                 >
                                   <FaTrash className="h-2.5 w-2.5" />
                                 </button>
@@ -329,8 +380,9 @@ export default function ProductionPlanningClient({
                         );
                       })
                     )}
-                    <tr className="bg-amber-50 font-semibold">
-                      <td className="px-2 py-0.5 sticky left-0 bg-amber-50 z-10">Total</td>
+                    <tr className="bg-amber-50 dark:bg-amber-950/30 font-semibold">
+                      <td className="px-2 py-0.5 sticky left-0 bg-amber-50 dark:bg-amber-950/70 z-10">Total</td>
+                      <td></td>
                       {employees.map((emp) => (
                         <td key={emp.id} className="px-1.5 py-0.5 text-center">
                           {employeeTotals[emp.id] || 0}
@@ -339,12 +391,13 @@ export default function ProductionPlanningClient({
                       <td></td>
                       <td></td>
                     </tr>
-                    <tr className="bg-gray-100 font-semibold">
-                      <td className="px-2 py-0.5 sticky left-0 bg-gray-100 z-10">Availability</td>
+                    <tr className="bg-gray-100 dark:bg-white/5 font-semibold">
+                      <td className="px-2 py-0.5 sticky left-0 bg-gray-100 dark:bg-[#11162a] z-10">Availability</td>
+                      <td></td>
                       {employees.map((emp) => {
                         const avail = PRODUCTION_PLAN_WEEKLY_CAPACITY - (employeeTotals[emp.id] || 0);
                         return (
-                          <td key={emp.id} className={`px-1.5 py-0.5 text-center ${avail < 0 ? "text-red-600" : ""}`}>
+                          <td key={emp.id} className={`px-1.5 py-0.5 text-center ${avail < 0 ? "text-danger" : ""}`}>
                             {avail}
                           </td>
                         );
@@ -371,13 +424,6 @@ export default function ProductionPlanningClient({
         Pick a Monday to see that week&apos;s live resource allocation.
       </p>
 
-      {/* Abeer, 2026-11-29 (round 4): "make that calender fit in a
-          single screen so that not to scroll" — aspect-square cells
-          scaled with the full-width container (previous round's
-          "complete width page" fix), which made each cell huge and
-          pushed the whole calendar past one screen's height. Fixed,
-          compact cell height instead (doesn't grow with container
-          width) while the card itself still stays full-width. */}
       <div className="glass p-3 w-full">
         <div className="flex items-center justify-between mb-2">
           <button onClick={() => changeMonth(-1)} className="btn-ghost p-1.5">

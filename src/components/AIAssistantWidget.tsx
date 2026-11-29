@@ -98,7 +98,7 @@ export default function AIAssistantWidget() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 340, damping: 30 }}
-            className="fixed bottom-24 right-5 z-[199] flex w-[min(380px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl"
+            className="fixed bottom-24 right-5 z-[199] flex w-[min(380px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl glass-strong"
             style={{ height: "min(70vh, 600px)" }}
           >
             <div
@@ -119,7 +119,7 @@ export default function AIAssistantWidget() {
               </button>
             </div>
 
-            <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto scrollbar-thin bg-gray-50 p-3">
+            <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto scrollbar-thin bg-[var(--glass-bg-inset)] p-3">
               {messages.length === 0 && (
                 <div className="space-y-2">
                   <p className="text-xs text-muted px-1">
@@ -130,7 +130,7 @@ export default function AIAssistantWidget() {
                       key={prompt}
                       type="button"
                       onClick={() => setInput(prompt)}
-                      className="block w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-xs text-gray-600 transition-colors hover:border-accent/40 hover:bg-accent/5"
+                      className="block w-full rounded-lg border border-[color:var(--glass-border)] bg-[var(--glass-bg-inset)] px-3 py-2 text-left text-xs text-muted transition-colors hover:border-accent/40 hover:bg-accent/5"
                     >
                       {prompt}
                     </button>
@@ -143,7 +143,7 @@ export default function AIAssistantWidget() {
                     className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
                       m.role === "user"
                         ? "whitespace-pre-wrap rounded-br-sm bg-accent text-white"
-                        : "rounded-bl-sm border border-gray-200 bg-white text-gray-800"
+                        : "rounded-bl-sm border border-[color:var(--glass-border)] bg-[var(--glass-bg-inset)] text-foreground"
                     }`}
                   >
                     {m.role === "user" ? (
@@ -156,11 +156,11 @@ export default function AIAssistantWidget() {
               ))}
               {pending && (
                 <div className="flex justify-start">
-                  <div className="flex items-center gap-1 rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2.5">
+                  <div className="flex items-center gap-1 rounded-2xl rounded-bl-sm border border-[color:var(--glass-border)] bg-[var(--glass-bg-inset)] px-3 py-2.5">
                     {[0, 1, 2].map((i) => (
                       <motion.span
                         key={i}
-                        className="h-1.5 w-1.5 rounded-full bg-gray-400"
+                        className="h-1.5 w-1.5 rounded-full bg-[var(--muted)]"
                         animate={{ opacity: [0.3, 1, 0.3] }}
                         transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }}
                       />
@@ -170,7 +170,7 @@ export default function AIAssistantWidget() {
               )}
             </div>
 
-            <div className="flex shrink-0 items-end gap-2 border-t border-gray-100 p-2.5">
+            <div className="flex shrink-0 items-end gap-2 border-t border-[color:var(--glass-border)] p-2.5">
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}

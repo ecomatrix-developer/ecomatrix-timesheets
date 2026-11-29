@@ -16,22 +16,23 @@ export default function ToastProvider() {
       toastOptions={{
         duration: 3500,
         style: {
-          background: "#ffffff",
-          color: "#111827",
+          background: "var(--glass-bg-strong)",
+          backdropFilter: "blur(var(--glass-blur)) saturate(160%)",
+          WebkitBackdropFilter: "blur(var(--glass-blur)) saturate(160%)",
+          color: "var(--foreground)",
           fontSize: "0.875rem",
           padding: "0.75rem 1rem",
-          borderRadius: "0.75rem",
-          boxShadow:
-            "0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1)",
-          border: "1px solid #e5e7eb",
+          borderRadius: "var(--radius-md)",
+          boxShadow: "var(--glass-shadow)",
+          border: "1px solid var(--glass-border)",
         },
         success: {
-          iconTheme: { primary: "#667eea", secondary: "#ffffff" },
-          style: { borderLeft: "4px solid #667eea" },
+          iconTheme: { primary: "rgb(var(--primary-rgb))", secondary: "#ffffff" },
+          style: { borderLeft: "4px solid rgb(var(--primary-rgb))" },
         },
         error: {
-          iconTheme: { primary: "#dc2626", secondary: "#ffffff" },
-          style: { borderLeft: "4px solid #dc2626" },
+          iconTheme: { primary: "rgb(var(--danger-rgb))", secondary: "#ffffff" },
+          style: { borderLeft: "4px solid rgb(var(--danger-rgb))" },
         },
       }}
     />

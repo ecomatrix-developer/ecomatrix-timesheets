@@ -2,14 +2,100 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Abeer, 2026-11-29: full glassmorphism redesign — blue + yellow. This
+   reverses an earlier, deliberate downgrade (see the git history on this
+   file: "Backwards-compatible aliases so existing 'glass'/'glass-strong'
+   utility classes throughout the app now render as light Bootstrap-style
+   cards instead of dark glassmorphism panels").
+
+   `accent` keeps its EXISTING role throughout the app (the one
+   interactive/brand color behind every `text-accent`/`bg-accent/10`/
+   `border-accent`/`ring-accent` call site already in use everywhere) —
+   it's now blue (the spec's "primary"), not yellow. The spec's yellow
+   becomes a new, separate `highlight` Tailwind color for secondary
+   accents (gradients, chart fills) instead of overwriting `accent`,
+   since repointing `accent` itself to yellow would turn every existing
+   selected-state/icon/focus-ring in the app yellow by accident.
+
+   Abeer, 2026-11-29 (later the same day): "just remove the dark mode" —
+   the light/dark/system toggle and the `:root[data-theme="dark"]`
+   override block that used to sit below this comment are gone (see
+   Sidebar.tsx/layout.tsx — ThemeToggle and the no-flash script were
+   deleted too). Single light theme only, everywhere EXCEPT the sidebar,
+   which keeps its own deliberately dark, blue-tinted `.sidebar-shell`
+   panel below so it still reads as a distinct, slightly darker surface
+   next to the light content area. */
 :root {
-  --background: #f8f9fa;
-  --foreground: #212529;
-  --card-bg: #ffffff;
-  --card-border: rgba(0, 0, 0, 0.06);
-  --muted: #6c757d;
-  --purple-start: #667eea;
-  --purple-end: #764ba2;
+  --bg-base: #eef3ff;
+  --bg-gradient: radial-gradient(60% 60% at 0% 0%, #cfe0ff 0%, transparent 60%),
+    radial-gradient(50% 50% at 100% 100%, #fff1c7 0%, transparent 60%),
+    linear-gradient(135deg, #e8f0ff 0%, #f7f4ea 100%);
+  --blob-1-rgb: 79 124 255; /* #4F7CFF */
+  --blob-2-rgb: 255 200 69; /* #FFC845 */
+  --blob-1-opacity: 0.35;
+  --blob-2-opacity: 0.35;
+  --blob-blur: 120px;
+
+  --glass-bg: rgba(255, 255, 255, 0.55);
+  --glass-bg-strong: rgba(255, 255, 255, 0.75);
+  --glass-bg-inset: rgba(255, 255, 255, 0.65);
+  --glass-border: rgba(255, 255, 255, 0.7);
+  --glass-blur: 24px;
+  --glass-shadow: 0 8px 32px rgba(31, 56, 120, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+
+  --background: var(--bg-base);
+  --foreground: #0f1b3d; /* text-primary */
+  --muted: #5b6785; /* text-secondary — what .text-muted/most "muted" copy maps to */
+  --text-faint: #8c97b2; /* lightest caption tier from the spec */
+
+  --primary-rgb: 47 107 255; /* #2F6BFF — also the `accent` Tailwind color below */
+  --primary-hover: #1e54e6;
+  --primary-soft: rgba(47, 107, 255, 0.12);
+  --highlight-rgb: 245 166 35; /* #F5A623 — secondary yellow accent */
+  --highlight-strong: #e08e00;
+  --highlight-soft: rgba(255, 200, 69, 0.18);
+
+  --purple-start: #ffc845;
+  --purple-end: #2f6bff;
+  --gradient-brand: linear-gradient(180deg, #ffc845 0%, #4f7cff 100%);
+  --gradient-brand-h: linear-gradient(90deg, #4f7cff 0%, #ffc845 100%);
+  --track: rgba(15, 27, 61, 0.08);
+
+  --featured-bg: linear-gradient(160deg, #0b1430 0%, #101c45 100%);
+  --featured-glow: radial-gradient(40% 40% at 90% 0%, rgba(255, 200, 69, 0.35), transparent);
+  --featured-text: #f2f5ff;
+
+  --success-rgb: 22 163 74;
+  --danger-rgb: 229 72 77;
+  --warning-rgb: 245 166 35;
+  --info-rgb: 47 107 255;
+
+  --radius-xl: 24px;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --radius-pill: 999px;
+}
+
+/* Abeer, 2026-11-29: the sidebar's own always-dark, blue-tinted surface —
+   reuses the light theme's "featured" navy gradient (defined above) so it
+   reads as a deliberately darker panel next to the light glass content
+   area. Sets local overrides for every CSS var Sidebar.tsx's existing
+   text-muted/text-foreground/text-accent/.glass-inset/border-[glass-border]
+   classes already read, so they adapt automatically to the dark
+   background without any sidebar-specific component classes. */
+.sidebar-shell {
+  --foreground: var(--featured-text);
+  --muted: #a3aecb;
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-bg-inset: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 8px 28px rgba(5, 10, 25, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --primary-rgb: 122 162 255;
+  --primary-hover: #a9c4ff;
+  background: var(--featured-bg);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
 }
 
 * {
@@ -34,11 +120,12 @@ body {
   color: var(--foreground);
   background: var(--background);
   min-height: 100vh;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .rdp-root.date-range-calendar {
-  --rdp-accent-color: #667eea;
-  --rdp-accent-background-color: #eef0ff;
+  --rdp-accent-color: rgb(var(--primary-rgb));
+  --rdp-accent-background-color: var(--primary-soft);
   --rdp-day-height: 30px;
   --rdp-day-width: 30px;
   --rdp-day_button-height: 28px;
@@ -56,53 +143,78 @@ body {
   flex: 0 0 auto;
 }
 
-/* Card look matching v1's Bootstrap .card: border: none, soft shadow, rounded */
-.card-surface {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-  border-radius: 0.75rem;
+/* Abeer, 2026-11-29: real frosted glass again — translucent fill,
+   backdrop blur + saturation, a thin light border, a soft shadow with an
+   inner highlight. `.glass-inset` is the no-blur counterpart for a
+   surface that sits INSIDE another glass panel (a portaled dropdown, a
+   modal's nested row list) — stacking two blurred layers looks muddy and
+   is needlessly expensive, so nested surfaces use this instead. */
+.glass,
+.glass-strong,
+.glass-inset {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
-
-.card-surface-strong {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  box-shadow: 0 0.35rem 1rem rgba(0, 0, 0, 0.08);
-  border-radius: 0.75rem;
-}
-
-/* Backwards-compatible aliases so existing "glass"/"glass-strong" utility
-   classes throughout the app now render as light Bootstrap-style cards
-   instead of dark glassmorphism panels. */
 .glass {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-  border-radius: 0.75rem;
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+}
+.glass-strong {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+}
+.glass-inset {
+  background: var(--glass-bg-inset);
+  box-shadow: none;
 }
 
-.glass-strong {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  box-shadow: 0 0.35rem 1rem rgba(0, 0, 0, 0.08);
-  border-radius: 0.75rem;
+/* Browsers without backdrop-filter support, and anyone who's asked for
+   reduced transparency, get solid surfaces instead of a blur that either
+   won't render or that they don't want. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-strong {
+    background: var(--glass-bg-strong);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-strong,
+  .glass-inset {
+    background: var(--glass-bg-strong);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }
 
 .glass-input {
-  background: #fff;
-  border: 1px solid #dde1e6;
-  border-radius: 0.5rem;
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
   color: var(--foreground);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.2s ease;
 }
 .glass-input:hover {
-  border-color: #b9c0ca;
+  border-color: rgb(var(--primary-rgb) / 0.35);
 }
 .glass-input:focus {
   outline: none;
-  border-color: #8b93f0;
-  box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.18);
+  border-color: rgb(var(--primary-rgb) / 0.6);
+  box-shadow: 0 0 0 0.2rem rgb(var(--primary-rgb) / 0.3);
 }
 
 /* Every <select> in the app uses this instead of the plain .glass-input,
@@ -111,13 +223,13 @@ body {
    of the custom-styled UI. This hides the native arrow (appearance: none)
    and draws one consistent chevron via an inline SVG background image. */
 .select-input {
-  background-color: #fff;
+  background-color: var(--glass-bg-strong);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.65rem center;
   background-size: 1rem;
-  border: 1px solid #dde1e6;
-  border-radius: 0.5rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
   color: var(--foreground);
   padding-right: 2.25rem;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
@@ -129,13 +241,12 @@ body {
   font-weight: 500;
 }
 .select-input:hover:not(:disabled) {
-  border-color: #b9c0ca;
-  background-color: #fafbfc;
+  border-color: rgb(var(--primary-rgb) / 0.35);
 }
 .select-input:focus {
   outline: none;
-  border-color: #8b93f0;
-  box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.18);
+  border-color: rgb(var(--primary-rgb) / 0.6);
+  box-shadow: 0 0 0 0.2rem rgb(var(--primary-rgb) / 0.3);
 }
 .select-input:disabled {
   opacity: 0.6;
@@ -145,9 +256,10 @@ body {
 .btn-primary {
   background: linear-gradient(135deg, var(--purple-start) 0%, var(--purple-end) 100%);
   color: white;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   font-weight: 600;
   border: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
   transition: filter 0.15s ease, transform 0.1s ease;
 }
 .btn-primary:hover {
@@ -159,43 +271,48 @@ body {
 }
 
 .btn-ghost {
-  background: #fff;
-  border: 1px solid #ced4da;
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
   color: var(--foreground);
-  border-radius: 0.5rem;
-  transition: background 0.15s ease;
+  border-radius: var(--radius-md);
+  transition: background-color 0.15s ease;
 }
 .btn-ghost:hover {
-  background: #f1f3f5;
+  background: rgb(var(--primary-rgb) / 0.1);
 }
 
 .btn-danger {
-  background: #dc3545;
+  background: rgb(var(--danger-rgb));
   color: white;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   font-weight: 600;
   border: none;
 }
 .btn-danger:hover {
-  background: #bb2d3b;
+  background: rgb(var(--danger-rgb) / 0.88);
+}
+
+/* Visible, consistent keyboard focus everywhere a plain element (not
+   already covered by .glass-input/.select-input's own focus style) can
+   receive it. */
+a:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid rgb(var(--primary-rgb) / 0.6);
+  outline-offset: 2px;
 }
 
 .skeleton {
   position: relative;
   overflow: hidden;
-  background: #e9ecef;
-  border-radius: 0.5rem;
+  background: var(--glass-bg-inset);
+  border-radius: var(--radius-md);
 }
 .skeleton::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.7),
-    transparent
-  );
+  background: linear-gradient(90deg, transparent, rgb(var(--primary-rgb) / 0.18), transparent);
   animation: shimmer 1.6s infinite;
   background-size: 1000px 100%;
 }
@@ -224,7 +341,7 @@ body {
   height: 8px;
 }
 .scrollbar-x-thin::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.15);
+  background: rgb(var(--primary-rgb) / 0.18);
   border-radius: 999px;
 }
 .scrollbar-x-thin::-webkit-scrollbar-track {
@@ -244,7 +361,7 @@ body {
   width: 8px;
 }
 .scrollbar-y-thin::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.15);
+  background: rgb(var(--primary-rgb) / 0.18);
   border-radius: 999px;
 }
 .scrollbar-y-thin::-webkit-scrollbar-track {
@@ -258,4 +375,19 @@ body {
   .text-muted {
     color: var(--muted);
   }
+}
+
+/* Abeer, 2026-11-29: the two blurred "glow blobs" behind BackgroundGlow —
+   plain CSS classes (not inline styles) so the opacity/blur values can
+   come straight from the theme tokens without fighting React's stricter
+   CSSProperties typing for numeric-looking custom properties. */
+.bg-glow-blob-1 {
+  background: rgb(var(--blob-1-rgb));
+  opacity: var(--blob-1-opacity);
+  filter: blur(var(--blob-blur));
+}
+.bg-glow-blob-2 {
+  background: rgb(var(--blob-2-rgb));
+  opacity: var(--blob-2-opacity);
+  filter: blur(var(--blob-blur));
 }

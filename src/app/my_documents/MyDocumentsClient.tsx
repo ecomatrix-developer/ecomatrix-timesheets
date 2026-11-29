@@ -83,15 +83,15 @@ export default function MyDocumentsClient({
         <div className="flex flex-col gap-4">
           {groups.map((group) => (
             <div key={group.name} className="glass !p-0 overflow-hidden">
-              <div className="px-5 py-3 border-b border-gray-100 flex items-center gap-2">
+              <div className="px-5 py-3 border-b border-[color:var(--glass-border)] flex items-center gap-2">
                 <FaFolder className="h-4 w-4 text-accent" />
                 <h2 className="font-semibold text-sm">{group.name}</h2>
               </div>
-              <div className="divide-y divide-gray-100">
+              <div className="divide-y divide-[color:var(--glass-border)]">
                 {group.docs.map((doc) => (
                   <div
                     key={doc.id}
-                    className="flex items-center gap-3 px-5 py-3.5 hover:bg-gray-50 transition-colors"
+                    className="flex items-center gap-3 px-5 py-3.5 hover:bg-accent/10 transition-colors"
                   >
                     <div className="h-9 w-9 shrink-0 rounded-full bg-accent/10 text-accent flex items-center justify-center">
                       <FaFileAlt className="h-4 w-4" />

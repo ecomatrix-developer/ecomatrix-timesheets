@@ -18,7 +18,7 @@ export default function PageSkeleton({
 }) {
   return (
     <div className="w-full animate-pulse">
-      <div className="mb-6 flex flex-col gap-4 border-b border-gray-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-6 flex flex-col gap-4 border-b border-[color:var(--glass-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
         <Skeleton className="h-7 w-48" />
         {showFilterBar && <Skeleton className="h-9 w-64" />}
       </div>

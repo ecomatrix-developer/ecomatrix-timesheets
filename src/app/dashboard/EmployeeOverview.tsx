@@ -77,7 +77,7 @@ export default function EmployeeOverview({
             className="relative overflow-hidden flex items-center justify-between gap-2 p-4"
           >
             <CountUpStat value={Math.round(periodTotal * 100) / 100} label="Total hours logged" accent="#667eea" decimals={2} />
-            <FaHourglassHalf className="h-6 w-6 text-gray-300 shrink-0" />
+            <FaHourglassHalf className="h-6 w-6 text-muted opacity-40 shrink-0" />
           </GlassCard>
           <GlassCard
             initial={{ opacity: 0, y: 16 }}
@@ -87,7 +87,7 @@ export default function EmployeeOverview({
             className="relative overflow-hidden flex items-center justify-between gap-2 p-4"
           >
             <CountUpStat value={Math.round(periodRegularHours * 100) / 100} label="Regular hours" accent="#22c55e" decimals={2} />
-            <FaCheckCircle className="h-6 w-6 text-gray-300 shrink-0" />
+            <FaCheckCircle className="h-6 w-6 text-muted opacity-40 shrink-0" />
           </GlassCard>
           <GlassCard
             initial={{ opacity: 0, y: 16 }}
@@ -97,7 +97,7 @@ export default function EmployeeOverview({
             className="relative overflow-hidden flex items-center justify-between gap-2 p-4"
           >
             <CountUpStat value={Math.round(periodOvertimeHours * 100) / 100} label="Overtime hours" accent="#f59e0b" decimals={2} />
-            <FaFireAlt className="h-6 w-6 text-gray-300 shrink-0" />
+            <FaFireAlt className="h-6 w-6 text-muted opacity-40 shrink-0" />
           </GlassCard>
           <GlassCard
             initial={{ opacity: 0, y: 16 }}
@@ -107,7 +107,7 @@ export default function EmployeeOverview({
             className="relative overflow-hidden flex items-center justify-between gap-2 p-4"
           >
             <CountUpStat value={Math.round(periodPtoHours * 100) / 100} label="PTO used" accent="#8b5cf6" decimals={2} />
-            <FaUmbrellaBeach className="h-6 w-6 text-gray-300 shrink-0" />
+            <FaUmbrellaBeach className="h-6 w-6 text-muted opacity-40 shrink-0" />
           </GlassCard>
         </div>
 
@@ -124,23 +124,23 @@ export default function EmployeeOverview({
             <div className="space-y-1.5 max-h-64 overflow-y-auto scrollbar-thin">
               {recentDays.length === 0 && <p className="text-sm text-muted">No entries in this period.</p>}
               {recentDays.map((d) => (
-                <div key={d.date} className="flex items-center justify-between gap-2 text-sm border-b border-gray-100 pb-1.5">
+                <div key={d.date} className="flex items-center justify-between gap-2 text-sm border-b border-[color:var(--glass-border)] pb-1.5">
                   <span className="shrink-0">{d.dayLabel}</span>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-xs text-muted">{d.hours > 0 ? `${d.hours.toFixed(2)}h` : "—"}</span>
                     {d.hours === 0 ? (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 whitespace-nowrap">No entry</span>
+                      <span className="text-xs px-2 py-0.5 rounded-full glass-inset text-muted whitespace-nowrap">No entry</span>
                     ) : d.submitted ? (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 whitespace-nowrap">Submitted</span>
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 whitespace-nowrap">Submitted</span>
                     ) : (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">Pending</span>
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 whitespace-nowrap">Pending</span>
                     )}
                   </div>
                 </div>
               ))}
             </div>
             {pendingDays.length > 0 && (
-              <div className="mt-3 text-xs px-3 py-2 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
+              <div className="mt-3 text-xs px-3 py-2 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50">
                 You have {pendingDays.length} day{pendingDays.length === 1 ? "" : "s"} with hours logged but not yet submitted.
               </div>
             )}
@@ -206,13 +206,13 @@ export default function EmployeeOverview({
         </Link>
         <Link
           href="/dashboard"
-          className="inline-flex items-center justify-center gap-2 px-3 py-1.5 text-sm rounded-lg border border-gray-200 text-foreground hover:bg-gray-50 transition-colors"
+          className="inline-flex items-center justify-center gap-2 px-3 py-1.5 text-sm rounded-lg border border-[color:var(--glass-border)] text-foreground hover:bg-accent/10 transition-colors"
         >
           <FaFolderOpen className="h-3 w-3" /> View Projects
         </Link>
         <Link
           href="/contact"
-          className="inline-flex items-center justify-center gap-2 px-3 py-1.5 text-sm rounded-lg border border-gray-200 text-foreground hover:bg-gray-50 transition-colors"
+          className="inline-flex items-center justify-center gap-2 px-3 py-1.5 text-sm rounded-lg border border-[color:var(--glass-border)] text-foreground hover:bg-accent/10 transition-colors"
         >
           <FaEnvelope className="h-3 w-3" /> Contact Admin/Owner
         </Link>

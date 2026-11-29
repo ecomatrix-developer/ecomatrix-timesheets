@@ -84,7 +84,7 @@ function UploadForm({ employeeId, folderId }: { employeeId: string; folderId: st
   }, [state, router]);
 
   return (
-    <form ref={formRef} action={formAction} className="flex flex-wrap items-center gap-2 p-4 border-b border-gray-100 bg-gray-50/60">
+    <form ref={formRef} action={formAction} className="flex flex-wrap items-center gap-2 p-4 border-b border-[color:var(--glass-border)] glass-inset">
       <input name="file" type="file" required className="glass-input min-w-0 flex-1 px-3 py-2 text-sm" />
       <UploadButton />
       <p className="w-full text-xs text-muted">Up to 15MB — the file&apos;s own name is shown as its title.</p>
@@ -195,7 +195,7 @@ export default function ManageDocumentsClient({
 
   function renderDocRow(doc: EmployeeDocument) {
     return (
-      <div key={doc.id} className="flex items-center gap-3 px-5 py-3.5 hover:bg-gray-50 transition-colors">
+      <div key={doc.id} className="flex items-center gap-3 px-5 py-3.5 hover:bg-accent/10 transition-colors">
         <div className="h-9 w-9 shrink-0 rounded-full bg-accent/10 text-accent flex items-center justify-center">
           <FaFileAlt className="h-4 w-4" />
         </div>
@@ -217,7 +217,7 @@ export default function ManageDocumentsClient({
         <button
           onClick={() => setToDelete(doc)}
           title="Delete"
-          className="shrink-0 p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+          className="shrink-0 p-2 rounded-lg text-danger hover:bg-danger/10 transition-colors"
         >
           <FaTrash className="h-3.5 w-3.5" />
         </button>
@@ -266,7 +266,7 @@ export default function ManageDocumentsClient({
       </div>
 
       <div className="glass !p-0 overflow-hidden flex flex-col">
-        <div className="px-5 py-4 border-b border-gray-100">
+        <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm min-w-0">
               {view.kind === "root" ? (
@@ -277,13 +277,13 @@ export default function ManageDocumentsClient({
                 <>
                   <button
                     onClick={() => setView({ kind: "root" })}
-                    className="shrink-0 p-1.5 rounded-lg text-muted hover:bg-gray-100 transition-colors"
+                    className="shrink-0 p-1.5 rounded-lg text-muted hover:bg-accent/10 transition-colors"
                     title="Back to folders"
                   >
                     <FaArrowLeft className="h-3.5 w-3.5" />
                   </button>
                   <span className="text-muted shrink-0">Documents</span>
-                  <FaChevronRight className="h-3 w-3 text-gray-300 shrink-0" />
+                  <FaChevronRight className="h-3 w-3 text-muted shrink-0" />
                   <span className="font-semibold truncate">
                     {view.kind === "uncategorized" ? "Uncategorized" : view.folder.name}
                   </span>
@@ -302,7 +302,7 @@ export default function ManageDocumentsClient({
               {view.kind === "folder" && (
                 <button
                   onClick={() => setToDeleteFolder(view.folder)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-danger hover:bg-danger/10 transition-colors"
                 >
                   <FaTrash className="h-3 w-3" /> Delete Folder
                 </button>
@@ -330,7 +330,7 @@ export default function ManageDocumentsClient({
                   <button
                     key={f.id}
                     onClick={() => setView({ kind: "folder", folder: f })}
-                    className="flex flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white p-4 hover:bg-gray-50 hover:border-accent/30 transition-colors text-center"
+                    className="flex flex-col items-center gap-2 rounded-xl glass-inset p-4 hover:bg-accent/10 hover:border-accent/30 transition-colors text-center"
                   >
                     <FaFolder className="h-8 w-8 text-accent" />
                     <span className="text-sm font-medium truncate w-full">{f.name}</span>
@@ -343,9 +343,9 @@ export default function ManageDocumentsClient({
                 {docsByFolder.uncategorized.length > 0 && (
                   <button
                     onClick={() => setView({ kind: "uncategorized" })}
-                    className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 hover:bg-gray-100 transition-colors text-center"
+                    className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[color:var(--glass-border)] glass-inset p-4 hover:bg-accent/10 transition-colors text-center"
                   >
-                    <FaFolder className="h-8 w-8 text-gray-400" />
+                    <FaFolder className="h-8 w-8 text-muted" />
                     <span className="text-sm font-medium truncate w-full text-muted">Uncategorized</span>
                     <span className="text-xs text-muted">
                       {docsByFolder.uncategorized.length} file{docsByFolder.uncategorized.length === 1 ? "" : "s"}
@@ -360,7 +360,7 @@ export default function ManageDocumentsClient({
         {view.kind === "folder" && activeFolder && (
           <>
             <UploadForm employeeId={employee.id} folderId={activeFolder.id} />
-            <div className="divide-y divide-gray-100 max-h-[28rem] overflow-y-auto scrollbar-thin">
+            <div className="divide-y divide-[color:var(--glass-border)] max-h-[28rem] overflow-y-auto scrollbar-thin">
               {(docsByFolder.map.get(activeFolder.id) ?? []).length === 0 ? (
                 <p className="text-sm text-muted text-center py-10">This folder is empty — upload a file above.</p>
               ) : (
@@ -372,11 +372,11 @@ export default function ManageDocumentsClient({
 
         {view.kind === "uncategorized" && (
           <>
-            <p className="text-xs text-muted px-5 py-3 border-b border-gray-100 bg-gray-50/60">
+            <p className="text-xs text-muted px-5 py-3 border-b border-[color:var(--glass-border)] glass-inset">
               Uploaded before folders existed. To move one into a folder, upload it again inside that
               folder, then delete the old copy here.
             </p>
-            <div className="divide-y divide-gray-100 max-h-[28rem] overflow-y-auto scrollbar-thin">
+            <div className="divide-y divide-[color:var(--glass-border)] max-h-[28rem] overflow-y-auto scrollbar-thin">
               {docsByFolder.uncategorized.map(renderDocRow)}
             </div>
           </>

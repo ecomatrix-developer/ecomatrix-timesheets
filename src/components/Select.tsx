@@ -114,20 +114,18 @@ export default function Select({
         onKeyDown={(e) => {
           if (e.key === "Escape") setIsOpen(false);
         }}
-        className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border bg-white text-sm font-medium text-left transition-all shadow-sm ${
-          isOpen
-            ? "ring-2 ring-accent border-accent"
-            : "border-gray-200 hover:border-gray-300"
+        className={`glass-input w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium text-left transition-all ${
+          isOpen ? "ring-2 ring-accent/30 border-accent" : ""
         } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
       >
         <span
           title={compact && selected ? selected.label : undefined}
-          className={`${compact ? "min-w-0 truncate" : "break-words"} ${selected ? "text-foreground" : "text-gray-400 font-normal"}`}
+          className={`${compact ? "min-w-0 truncate" : "break-words"} ${selected ? "text-foreground" : "text-muted font-normal"}`}
         >
           {selected ? selected.label : placeholder}
         </span>
         <FaChevronDown
-          className={`h-3 w-3 text-gray-400 transition-transform shrink-0 ${
+          className={`h-3 w-3 text-muted transition-transform shrink-0 ${
             isOpen ? "rotate-180 text-accent" : ""
           }`}
         />
@@ -161,7 +159,7 @@ export default function Select({
                 width: panelRect.width,
                 maxHeight: panelRect.maxHeight,
               }}
-              className="z-[140] bg-white rounded-xl shadow-xl border border-gray-200 py-1.5 overflow-y-auto scrollbar-thin"
+              className="z-[140] glass-strong rounded-xl py-1.5 overflow-y-auto scrollbar-thin"
             >
               {options.length === 0 ? (
                 <p className="px-3.5 py-2 text-sm text-muted">No options.</p>
@@ -176,7 +174,7 @@ export default function Select({
                       className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 text-sm text-left transition-colors ${
                         isSelected
                           ? "bg-accent/10 text-accent font-semibold"
-                          : "text-foreground hover:bg-gray-50"
+                          : "text-foreground hover:bg-accent/10"
                       }`}
                     >
                       <span

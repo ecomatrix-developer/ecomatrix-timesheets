@@ -54,6 +54,22 @@ export const SYSTEM_MANAGED_CATEGORIES = [
   "Unpaid Leave",
 ] as const;
 
+// Abeer, 2026-11-30: "we want to show those leaves even if they are
+// submitted... complete visibility of leaves" — Production Planning
+// (getProductionPlanWeek in data.ts) normally drops a day's hours from
+// the view the instant it's submitted/locked, same rule for every
+// category. These 5 are the exception: they stay visible there even once
+// submitted. Deliberately excludes "Statutory holiday" — never named by
+// the user, left on the old hide-if-submitted behavior.
+export const PRODUCTION_PLAN_ALWAYS_VISIBLE_LEAVE_CATEGORIES = [
+  "Annual/Earned Leave",
+  "Special Vacation",
+  "Sick Leave",
+  "Special Vacation Banking",
+  "Unpaid Leave",
+  "Statutory holiday",
+] as const;
+
 export const PROJECT_STATUSES = [
   "active",
   "completed",

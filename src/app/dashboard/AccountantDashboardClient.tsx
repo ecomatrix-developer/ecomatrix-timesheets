@@ -64,7 +64,7 @@ function QuickLink({
         <p className="font-semibold text-sm">{title}</p>
         <p className="text-xs text-muted mt-0.5">{description}</p>
       </div>
-      <FaArrowRight className="h-3.5 w-3.5 text-gray-300 group-hover:text-accent transition-colors shrink-0" />
+      <FaArrowRight className="h-3.5 w-3.5 text-muted opacity-40 group-hover:text-accent group-hover:opacity-100 transition-colors shrink-0" />
     </Link>
   );
 }
@@ -120,12 +120,12 @@ export default function AccountantDashboardClient({
       </div>
 
       <div className="glass !p-0 overflow-hidden flex flex-col">
-        <div className="px-5 py-4 border-b border-gray-100">
+        <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
           <h2 className="font-semibold flex items-center gap-2">
             <FaUmbrellaBeach className="text-accent h-4 w-4" /> On Leave Today
           </h2>
         </div>
-        <div className="divide-y divide-gray-100">
+        <div className="divide-y divide-[color:var(--glass-border)]">
           {onLeaveToday.length === 0 ? (
             <p className="text-sm text-muted text-center py-8">Nobody is on approved leave today.</p>
           ) : (

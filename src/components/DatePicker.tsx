@@ -146,15 +146,15 @@ export default function DatePicker({
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border bg-white text-sm font-medium text-left transition-all shadow-sm ${
-          open ? "ring-2 ring-accent border-accent" : "border-gray-200 hover:border-gray-300"
+        className={`glass-input w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium text-left transition-all ${
+          open ? "ring-2 ring-accent/30 border-accent" : ""
         } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
       >
-        <span className={`flex items-center gap-2 ${selected ? "text-foreground" : "text-gray-400 font-normal"}`}>
+        <span className={`flex items-center gap-2 ${selected ? "text-foreground" : "text-muted font-normal"}`}>
           <FaCalendarAlt className="h-3.5 w-3.5 shrink-0 text-accent" />
           {selected ? format(selected, "LLL d, yyyy") : placeholder}
         </span>
-        <FaChevronDown className={`h-3 w-3 text-gray-400 transition-transform shrink-0 ${open ? "rotate-180 text-accent" : ""}`} />
+        <FaChevronDown className={`h-3 w-3 text-muted transition-transform shrink-0 ${open ? "rotate-180 text-accent" : ""}`} />
       </button>
 
       {open &&
@@ -165,7 +165,7 @@ export default function DatePicker({
             role="dialog"
             aria-label="Choose date"
             style={{ position: "fixed", top: panelRect.top, left: panelRect.left, width: "min(300px, calc(100vw - 1rem))" }}
-            className="z-[140] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl p-2"
+            className="z-[140] overflow-hidden rounded-xl glass-strong p-2"
           >
             <DayPicker
               className="date-range-calendar"

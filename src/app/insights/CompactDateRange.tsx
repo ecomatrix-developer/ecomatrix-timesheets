@@ -126,7 +126,7 @@ export default function CompactDateRange({
         onClick={() => (open ? setOpen(false) : openPanel())}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-left shadow-sm transition-colors hover:bg-gray-50"
+        className="glass-input inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-left transition-colors hover:bg-accent/10"
       >
         <FaCalendarAlt className="h-3 w-3 shrink-0 text-accent" />
         <span className="whitespace-nowrap font-medium text-foreground">
@@ -143,9 +143,9 @@ export default function CompactDateRange({
             role="dialog"
             aria-label="Choose date range"
             style={{ position: "fixed", top: panelRect.top, left: panelRect.left, width: "min(320px, calc(100vw - 1rem))" }}
-            className="z-[120] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl"
+            className="z-[120] overflow-hidden rounded-xl glass-strong"
           >
-            <div className="flex flex-wrap gap-1 border-b border-gray-100 p-2">
+            <div className="flex flex-wrap gap-1 border-b border-[color:var(--glass-border)] p-2">
               {PRESET_OPTIONS.map((option) => (
                 <button
                   key={option.value}
@@ -153,8 +153,8 @@ export default function CompactDateRange({
                   onClick={() => choosePreset(option.value)}
                   className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] transition-colors ${
                     value.preset === option.value
-                      ? "bg-indigo-50 font-medium text-indigo-700"
-                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                      ? "bg-accent/10 font-medium text-accent"
+                      : "text-muted hover:bg-accent/10 hover:text-foreground"
                   }`}
                 >
                   {option.label}
@@ -166,7 +166,7 @@ export default function CompactDateRange({
             <div className="p-2">
               <div className="mb-1.5 flex items-center justify-between gap-2 px-1 text-[11px] text-muted">
                 <span>{draftFrom ? formatRangeDate(draftFrom) : "Start date"}</span>
-                <span className="text-gray-300">to</span>
+                <span className="text-muted">to</span>
                 <span>{draftTo ? formatRangeDate(draftTo) : "End date"}</span>
               </div>
               <DayPicker
@@ -182,7 +182,7 @@ export default function CompactDateRange({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-gray-100 px-3 py-2">
+            <div className="flex items-center justify-between gap-2 border-t border-[color:var(--glass-border)] px-3 py-2">
               {error ? (
                 <p role="alert" className="text-[11px] text-red-600">
                   {error}

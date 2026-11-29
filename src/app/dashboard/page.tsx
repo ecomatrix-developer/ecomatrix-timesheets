@@ -363,7 +363,7 @@ export default async function DashboardPage({
   return (
     <PageTransition>
       <div className="w-full">
-        <div className="flex flex-col gap-4 mb-6 pb-3 border-b border-gray-200 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-col gap-4 mb-6 pb-3 border-b border-[color:var(--glass-border)] xl:flex-row xl:items-center xl:justify-between">
           <h1 className="text-2xl font-semibold">Dashboard</h1>
           <div className="flex min-w-0 flex-wrap items-center justify-start gap-2 xl:justify-end">
             <DateRangePicker from={dateRange.from} to={dateRange.to} preset={dateRange.preset} />

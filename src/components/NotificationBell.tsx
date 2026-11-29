@@ -77,7 +77,7 @@ export default function NotificationBell({ initialCounts }: { initialCounts: Cou
         ref={buttonRef}
         onClick={handleToggle}
         title="Notifications"
-        className="relative flex items-center justify-center rounded-xl p-2.5 text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+        className="relative flex items-center justify-center rounded-xl p-2.5 text-muted hover:bg-accent/10 hover:text-accent transition-colors"
       >
         <FaBell className="h-5 w-5" />
         {total > 0 && (
@@ -93,7 +93,7 @@ export default function NotificationBell({ initialCounts }: { initialCounts: Cou
           <div
             ref={panelRef}
             style={{ position: "fixed", top: panelRect.top, left: panelRect.left, width: panelRect.width }}
-            className="z-[150] bg-white rounded-xl shadow-xl border border-gray-200 py-2 text-foreground"
+            className="z-[150] glass-strong rounded-xl py-2 text-foreground"
           >
             <p className="px-3.5 pb-2 text-xs font-semibold uppercase tracking-wide text-muted">
               Notifications
@@ -106,7 +106,7 @@ export default function NotificationBell({ initialCounts }: { initialCounts: Cou
                   <Link
                     href="/contact_submissions"
                     onClick={() => setIsOpen(false)}
-                    className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm hover:bg-gray-50 transition-colors"
+                    className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm hover:bg-accent/10 transition-colors"
                   >
                     <FaEnvelope className="h-4 w-4 text-accent shrink-0" />
                     <span>
@@ -119,7 +119,7 @@ export default function NotificationBell({ initialCounts }: { initialCounts: Cou
                   <Link
                     href="/leave"
                     onClick={() => setIsOpen(false)}
-                    className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm hover:bg-gray-50 transition-colors"
+                    className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm hover:bg-accent/10 transition-colors"
                   >
                     <FaCalendarAlt className="h-4 w-4 text-accent shrink-0" />
                     <span>

@@ -92,7 +92,7 @@ export default function ClientsClient({ clients }: { clients: Client[] }) {
         initial={{ opacity: 0, y: -6 }}
         animate={{ opacity: 1, y: 0 }}
         className={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${
-          client.active ? "border-gray-200 bg-white" : "border-gray-200 bg-gray-50 opacity-70"
+          client.active ? "border-[color:var(--glass-border)] glass" : "border-[color:var(--glass-border)] glass-inset opacity-70"
         }`}
       >
         {isEditing ? (
@@ -121,7 +121,7 @@ export default function ClientsClient({ clients }: { clients: Client[] }) {
             <button
               type="button"
               onClick={cancelEdit}
-              className="shrink-0 p-2 rounded-lg text-muted hover:bg-gray-100 transition-colors"
+              className="shrink-0 p-2 rounded-lg text-muted hover:bg-accent/10 transition-colors"
               title="Cancel"
             >
               <FaTimes className="h-3.5 w-3.5" />
@@ -133,13 +133,13 @@ export default function ClientsClient({ clients }: { clients: Client[] }) {
               <p className="text-sm font-medium truncate">{client.name}</p>
               <p className="text-xs text-muted">
                 {client.short_code}
-                {!client.active && <span className="ml-2 text-amber-600">Inactive</span>}
+                {!client.active && <span className="ml-2 text-warning">Inactive</span>}
               </p>
             </div>
             <button
               type="button"
               onClick={() => startEdit(client)}
-              className="shrink-0 p-2 rounded-lg text-muted hover:bg-gray-100 transition-colors"
+              className="shrink-0 p-2 rounded-lg text-muted hover:bg-accent/10 transition-colors"
               title="Edit"
             >
               <FaPen className="h-3.5 w-3.5" />
@@ -151,8 +151,8 @@ export default function ClientsClient({ clients }: { clients: Client[] }) {
               title={client.active ? "Deactivate" : "Reactivate"}
               className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                 client.active
-                  ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                  ? "border-danger/30 bg-danger/10 text-danger hover:bg-danger/20"
+                  : "border-success/30 bg-success/10 text-success hover:bg-success/20"
               }`}
             >
               {client.active ? <FaBan className="h-3 w-3" /> : <FaCheck className="h-3 w-3" />}

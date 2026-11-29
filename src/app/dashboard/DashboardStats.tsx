@@ -35,7 +35,7 @@ export default function DashboardStats({
         className="relative overflow-hidden flex items-center justify-between p-4"
       >
         <CountUpStat value={total} label="Total Projects" accent="#667eea" />
-        <FaProjectDiagram className="h-7 w-7 text-gray-300 shrink-0 ml-2" />
+        <FaProjectDiagram className="h-7 w-7 text-muted opacity-40 shrink-0 ml-2" />
       </GlassCard>
 
       {STAT_CONFIG.map((stat, i) => (
@@ -52,7 +52,7 @@ export default function DashboardStats({
             label={stat.label}
             accent={stat.color}
           />
-          <stat.Icon className="h-7 w-7 text-gray-300 shrink-0 ml-2" />
+          <stat.Icon className="h-7 w-7 text-muted opacity-40 shrink-0 ml-2" />
         </GlassCard>
       ))}
     </div>

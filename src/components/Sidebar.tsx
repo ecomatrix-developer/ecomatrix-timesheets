@@ -209,6 +209,11 @@ export default function Sidebar({
     router.refresh();
   }
 
+  // Abeer, 2026-11-29: "the active item is a raised glass pill with a
+  // subtle border and shadow. Inactive items are muted text." Replaces
+  // the old solid-purple-gradient sidebar's white/white-opacity text,
+  // which only worked against that one hardcoded background — now reads
+  // correctly against a translucent glass panel in both themes.
   const NavList = (
     <ul className="flex flex-col gap-1.5 px-2">
       {links.map((link) => {
@@ -220,7 +225,9 @@ export default function Sidebar({
               onClick={() => setMobileOpen(false)}
               title={link.label}
               className={`relative flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
-                active ? "bg-white/25 text-white shadow-xs" : "text-white/80 hover:bg-white/10 hover:text-white"
+                active
+                  ? "glass-inset border border-accent/30 text-accent shadow-sm"
+                  : "text-muted hover:bg-accent/10 hover:text-foreground"
               }`}
             >
               <link.Icon className="h-5 w-5 shrink-0" />
@@ -232,12 +239,12 @@ export default function Sidebar({
         );
       })}
       {!hideContactUs && (
-        <li className="mt-2 border-t border-white/10 pt-2">
+        <li className="mt-2 border-t border-[color:var(--glass-border)] pt-2">
           <Link
             href="/contact"
             onClick={() => setMobileOpen(false)}
             title="Contact Us"
-            className="flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+            className="flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-sm font-medium text-muted hover:bg-accent/10 hover:text-foreground transition-colors"
           >
             <FaEnvelope className="h-5 w-5 shrink-0" />
             <span className="truncate whitespace-nowrap">
@@ -246,11 +253,11 @@ export default function Sidebar({
           </Link>
         </li>
       )}
-      <li className={hideContactUs ? "mt-2 border-t border-white/10 pt-2" : undefined}>
+      <li className={hideContactUs ? "mt-2 border-t border-[color:var(--glass-border)] pt-2" : undefined}>
         <button
           onClick={handleLogout}
           title="Logout"
-          className="w-full flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors text-left"
+          className="w-full flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-sm font-medium text-muted hover:bg-accent/10 hover:text-foreground transition-colors text-left"
         >
           <FaSignOutAlt className="h-5 w-5 shrink-0" />
           <span className="truncate whitespace-nowrap">
@@ -263,14 +270,16 @@ export default function Sidebar({
 
   return (
     <>
-      {/* Desktop sidebar */}
-      <aside
-        className="hidden md:flex flex-col fixed left-0 top-0 bottom-0 z-40 w-64 shadow-2xl overflow-y-auto scrollbar-none"
-        style={{ background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)" }}
-      >
+      {/* Desktop sidebar — Abeer, 2026-11-29: glass panel instead of a
+          solid gradient fill, per the redesign. Kept flush (no margin/
+          corner-rounding) rather than floating, since layout.tsx's
+          `md:pl-[17rem]` content padding is calibrated for a full-bleed
+          w-64 sidebar — a floating app-shell treatment is a bigger,
+          separate layout change than this pass covers. */}
+      <aside className="hidden md:flex flex-col fixed left-0 top-0 bottom-0 z-40 w-64 sidebar-shell rounded-none border-y-0 border-l-0 overflow-y-auto scrollbar-none">
         <div className="flex min-h-full flex-col pt-6">
           <div className="mb-6 px-4 whitespace-nowrap">
-            <div className="relative h-11 w-full rounded bg-white p-1">
+            <div className="relative h-11 w-full rounded-lg bg-white p-1">
               <Image
                 src="/logo.png"
                 alt="Eco Matrix Engineering"
@@ -281,12 +290,14 @@ export default function Sidebar({
               />
             </div>
             <div className="flex items-center justify-between gap-2 mt-2 px-1">
-              <p className="text-white/70 text-xs truncate text-left">
+              <p className="text-muted text-xs truncate text-left">
                 Welcome, {session.name}
               </p>
-              {showNotificationBell && (
-                <NotificationBell initialCounts={notificationCounts} />
-              )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {showNotificationBell && (
+                  <NotificationBell initialCounts={notificationCounts} />
+                )}
+              </div>
             </div>
           </div>
           <nav className="flex-1">{NavList}</nav>
@@ -294,17 +305,14 @@ export default function Sidebar({
       </aside>
 
       {/* Mobile top bar */}
-      <div
-        className="md:hidden fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 py-3 shadow"
-        style={{ background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)" }}
-      >
+      <div className="md:hidden fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 py-3 sidebar-shell rounded-none border-t-0 border-x-0">
         <div className="relative h-8 w-40 rounded bg-white p-1">
           <Image src="/logo.png" alt="Eco Matrix Engineering" fill className="object-contain object-left p-1" sizes="160px" priority />
         </div>
         <div className="flex items-center gap-1">
           {showNotificationBell && <NotificationBell initialCounts={notificationCounts} />}
           <button
-            className="text-white p-2"
+            className="text-foreground p-2"
             onClick={() => setMobileOpen((o) => !o)}
             aria-label="Toggle menu"
           >
@@ -329,8 +337,7 @@ export default function Sidebar({
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={{ type: "spring", stiffness: 320, damping: 34 }}
-              className="md:hidden fixed left-0 top-0 bottom-0 z-40 w-72 group"
-              style={{ background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)" }}
+              className="md:hidden fixed left-0 top-0 bottom-0 z-40 w-72 group sidebar-shell rounded-none border-y-0 border-l-0"
             >
               <div className="flex h-full flex-col pt-6">
                 <div className="mb-6 px-4">
@@ -344,7 +351,7 @@ export default function Sidebar({
                       priority
                     />
                   </div>
-                  <p className="text-white/70 text-xs mt-1">Welcome, {session.name}</p>
+                  <p className="text-muted text-xs mt-1">Welcome, {session.name}</p>
                 </div>
                 <nav className="flex-1 overflow-y-auto scrollbar-thin">
                   <ul className="flex flex-col gap-1 px-3">
@@ -356,7 +363,9 @@ export default function Sidebar({
                             href={link.href}
                             onClick={() => setMobileOpen(false)}
                             className={`relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                              active ? "bg-white/20 text-white" : "text-white/80 hover:bg-white/10 hover:text-white"
+                              active
+                                ? "glass-inset border border-accent/30 text-accent"
+                                : "text-muted hover:bg-accent/10 hover:text-foreground"
                             }`}
                           >
                             <link.Icon className="h-4 w-4 shrink-0" />
@@ -370,7 +379,7 @@ export default function Sidebar({
                         <Link
                           href="/contact"
                           onClick={() => setMobileOpen(false)}
-                          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+                          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted hover:bg-accent/10 hover:text-foreground transition-colors"
                         >
                           <FaEnvelope className="h-4 w-4 shrink-0" />
                           <span>Contact Us</span>
@@ -380,7 +389,7 @@ export default function Sidebar({
                     <li>
                       <button
                         onClick={handleLogout}
-                        className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors text-left"
+                        className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted hover:bg-accent/10 hover:text-foreground transition-colors text-left"
                       >
                         <FaSignOutAlt className="h-4 w-4 shrink-0" />
                         <span>Logout</span>

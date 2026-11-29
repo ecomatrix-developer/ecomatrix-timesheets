@@ -178,7 +178,7 @@ export default function ReportsClient({
 
   return (
     <div className="w-full">
-      <div className="mb-6 flex flex-col gap-4 border-b border-gray-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-6 flex flex-col gap-4 border-b border-[color:var(--glass-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold">Reports &amp; Analytics</h1>
         <a
           href={`/api/export/csv?${new URLSearchParams({ dateFrom: reportStartDate, dateTo: reportEndDate }).toString()}`}

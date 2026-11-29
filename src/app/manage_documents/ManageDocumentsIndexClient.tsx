@@ -38,7 +38,7 @@ export default function ManageDocumentsIndexClient({
       </p>
 
       <div className="relative mb-4 max-w-md">
-        <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
+        <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -48,7 +48,7 @@ export default function ManageDocumentsIndexClient({
       </div>
 
       <div className="glass !p-0 overflow-hidden">
-        <div className="divide-y divide-gray-100">
+        <div className="divide-y divide-[color:var(--glass-border)]">
           {filtered.length === 0 ? (
             <p className="text-sm text-muted text-center py-10">No matching employees.</p>
           ) : (
@@ -56,7 +56,7 @@ export default function ManageDocumentsIndexClient({
               <button
                 key={u.id}
                 onClick={() => router.push(`/manage_documents/${u.id}`)}
-                className="w-full flex items-center gap-3 px-5 py-3.5 hover:bg-gray-50 transition-colors text-left"
+                className="w-full flex items-center gap-3 px-5 py-3.5 hover:bg-accent/10 transition-colors text-left"
               >
                 <div className="h-9 w-9 shrink-0 rounded-full bg-accent/10 text-accent flex items-center justify-center">
                   <FaUserCircle className="h-5 w-5" />
@@ -72,12 +72,12 @@ export default function ManageDocumentsIndexClient({
                   className={`shrink-0 text-xs font-medium px-2.5 py-1 rounded-full ${
                     (counts[u.id] ?? 0) > 0
                       ? "bg-accent/10 text-accent"
-                      : "bg-gray-100 text-gray-500"
+                      : "glass-inset text-muted"
                   }`}
                 >
                   {counts[u.id] ?? 0} doc{(counts[u.id] ?? 0) === 1 ? "" : "s"}
                 </span>
-                <FaChevronRight className="shrink-0 h-3 w-3 text-gray-400" />
+                <FaChevronRight className="shrink-0 h-3 w-3 text-muted" />
               </button>
             ))
           )}

@@ -6,6 +6,7 @@ import { getSession } from "@/lib/session";
 import Sidebar from "@/components/Sidebar";
 import ToastProvider from "@/components/ToastProvider";
 import AIAssistantWidget from "@/components/AIAssistantWidget";
+import BackgroundGlow from "@/components/BackgroundGlow";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -54,6 +55,7 @@ export default async function RootLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body className="antialiased font-sans bg-background text-foreground">
+        <BackgroundGlow />
         <ToastProvider />
         {session ? <Sidebar session={session} notificationCounts={notificationCounts} /> : null}
         <main

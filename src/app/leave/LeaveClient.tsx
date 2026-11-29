@@ -228,13 +228,15 @@ function DecisionNoteCard({ r, viewerId }: { r: LeaveRequest; viewerId: string }
   return (
     <div
       className={`rounded-lg px-3 py-2 max-w-[90%] border ${isMe ? "ml-auto" : ""} ${
-        approved ? "bg-emerald-50 border-emerald-200" : "bg-red-50 border-red-200"
+        approved
+          ? "bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800/50"
+          : "bg-red-50 border-red-200 dark:bg-red-950/40 dark:border-red-800/50"
       }`}
     >
-      <p className={`text-[10px] font-semibold uppercase tracking-wide mb-0.5 ${approved ? "text-emerald-700" : "text-red-700"}`}>
+      <p className={`text-[10px] font-semibold uppercase tracking-wide mb-0.5 ${approved ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}`}>
         {isMe ? "You" : "Super Admin"} {approved ? "approved" : "rejected"} this{r.decided_at ? ` · ${formatDateTime(r.decided_at)}` : ""}
       </p>
-      <p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{r.decision_note}</p>
+      <p className="text-sm text-foreground whitespace-pre-wrap break-words">{r.decision_note}</p>
     </div>
   );
 }
@@ -242,10 +244,10 @@ function DecisionNoteCard({ r, viewerId }: { r: LeaveRequest; viewerId: string }
 function statusBadge(status: LeaveRequest["status"]) {
   const styles =
     status === "approved"
-      ? "bg-emerald-100 text-emerald-700"
+      ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
       : status === "rejected"
-      ? "bg-red-100 text-red-700"
-      : "bg-amber-100 text-amber-700";
+      ? "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+      : "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300";
   return (
     <span className={`shrink-0 text-xs font-medium px-2.5 py-1 rounded-full capitalize ${styles}`}>{status}</span>
   );
@@ -265,8 +267,8 @@ function DateChipList({ dates }: { dates: { date: string; status: LeaveRequest["
           title={d.status === "pending" ? "Pending approval" : "Approved"}
           className={`text-[11px] font-medium px-2 py-0.5 rounded-full border whitespace-nowrap ${
             d.status === "approved"
-              ? "bg-emerald-100 text-emerald-700 border-emerald-200"
-              : "bg-amber-50 text-amber-700 border-amber-200"
+              ? "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50"
+              : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50"
           }`}
         >
           {formatDate(d.date)}
@@ -287,7 +289,7 @@ function requestBadges(r: LeaveRequest) {
     <div className="flex flex-col items-end gap-1 shrink-0">
       {statusBadge(r.status)}
       {r.added_by_admin && (
-        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">
+        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
           <FaUserShield className="h-2.5 w-2.5" /> Added by Admin
         </span>
       )}
@@ -818,17 +820,17 @@ export default function LeaveClient({
                       className={`rounded-lg px-3 py-2 max-w-[90%] ${
                         isMe
                           ? "bg-accent/10 border border-accent/20 ml-auto"
-                          : "bg-gray-50 border border-gray-200"
+                          : "glass-inset border border-[color:var(--glass-border)]"
                       }`}
                     >
                       <p
                         className={`text-[10px] font-semibold uppercase tracking-wide mb-0.5 ${
-                          isMe ? "text-accent" : "text-gray-500"
+                          isMe ? "text-accent" : "text-muted"
                         }`}
                       >
                         {isMe ? "You" : m.sender_name} · {formatDateTime(m.created_at)}
                       </p>
-                      <p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{m.message}</p>
+                      <p className="text-sm text-foreground whitespace-pre-wrap break-words">{m.message}</p>
                     </div>
                   );
                 })()
@@ -915,7 +917,7 @@ export default function LeaveClient({
             {mySummary.isDefaultBalance ? " · default allocation — ask your Super Admin to assign your real balance." : ""}
           </p>
           {myWarnings && myWarnings.carryForwardExcess > 0 && (
-            <p className="text-xs text-amber-700 mt-1 flex items-center gap-1.5">
+            <p className="text-xs text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1.5">
               <FaExclamationTriangle className="h-3 w-3 shrink-0" />
               {myWarnings.carryForwardExcess} unused Annual/Earned day
               {myWarnings.carryForwardExcess === 1 ? "" : "s"} will lapse at year-end — only {ANNUAL_CARRY_FORWARD_CAP} days carry
@@ -943,8 +945,8 @@ export default function LeaveClient({
               trips it immediately while still being filled in, before
               it's even submitted. */}
           {(myWarnings?.needsMedicalCert || projectedSickDaysThisQuarter >= MEDICAL_CERT_SICK_DAY_THRESHOLD) && (
-            <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
-              <p className="text-xs text-amber-800 flex items-center gap-1.5">
+            <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-800/50 dark:bg-amber-950/30">
+              <p className="text-xs text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
                 <FaFileMedical className="h-3 w-3 shrink-0" />
                 You&apos;ve taken {projectedSickDaysThisQuarter} sick day
                 {projectedSickDaysThisQuarter === 1 ? "" : "s"} this quarter.
@@ -952,7 +954,7 @@ export default function LeaveClient({
               </p>
               {!myCertOnFile && (
                 <>
-                  <p className="text-[11px] text-amber-700 mt-1">
+                  <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-1">
                     New leave requests are blocked until a certificate covering this is uploaded.
                   </p>
                   <MedicalCertUploadForm onUploaded={() => router.refresh()} />
@@ -1007,9 +1009,9 @@ export default function LeaveClient({
           {rangeDates.length > 0 && (
             <div>
               <label className="text-sm text-muted mb-1 block">
-                Day-by-Day <span className="text-gray-400">(leave type + half/full, per date)</span>
+                Day-by-Day <span className="text-muted">(leave type + half/full, per date)</span>
               </label>
-              <div className="rounded-lg border border-gray-200 divide-y divide-gray-100 max-h-72 overflow-y-auto scrollbar-y-thin">
+              <div className="rounded-lg border border-[color:var(--glass-border)] divide-y divide-[color:var(--glass-border)] max-h-72 overflow-y-auto scrollbar-y-thin">
                 {rangeDates.map((d) => {
                   const plan = dayPlans[d] ?? { leaveType: "annual" as LeaveType, half: false };
                   return (
@@ -1021,8 +1023,8 @@ export default function LeaveClient({
                           onClick={() => toggleDayHalf(d)}
                           className={`shrink-0 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
                             plan.half
-                              ? "border-amber-300 bg-amber-50 text-amber-700"
-                              : "border-gray-200 text-muted hover:bg-gray-50"
+                              ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300"
+                              : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
                           }`}
                         >
                           {plan.half ? "½ day" : "Full day"}
@@ -1083,12 +1085,12 @@ export default function LeaveClient({
         <div className="min-w-0 flex flex-col gap-6">
           {canDecide && (
             <div className="glass !p-0 overflow-hidden flex flex-col">
-              <div className="px-5 py-4 border-b border-gray-100">
+              <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
                 <h2 className="font-semibold flex items-center gap-2">
                   <FaClock className="text-accent h-4 w-4" /> Pending Approvals ({pendingRequests.length})
                 </h2>
               </div>
-              <div className="divide-y divide-gray-100 max-h-[20rem] overflow-y-auto scrollbar-thin">
+              <div className="divide-y divide-[color:var(--glass-border)] max-h-[20rem] overflow-y-auto scrollbar-thin">
                 {pendingRequests.length === 0 ? (
                   <p className="text-sm text-muted text-center py-8">No pending requests.</p>
                 ) : (
@@ -1109,7 +1111,7 @@ export default function LeaveClient({
                         onClick={() => openDecision(r, "approved")}
                         disabled={deciding === r.id}
                         title="Approve"
-                        className="shrink-0 p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-colors"
+                        className="shrink-0 p-2 rounded-lg text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 transition-colors"
                       >
                         <FaCheck className="h-3.5 w-3.5" />
                       </button>
@@ -1117,7 +1119,7 @@ export default function LeaveClient({
                         onClick={() => openDecision(r, "rejected")}
                         disabled={deciding === r.id}
                         title="Reject"
-                        className="shrink-0 p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                        className="shrink-0 p-2 rounded-lg text-red-600 hover:bg-red-500/10 dark:text-red-400 transition-colors"
                       >
                         <FaTimes className="h-3.5 w-3.5" />
                       </button>
@@ -1130,7 +1132,7 @@ export default function LeaveClient({
 
           {canDecide && (
             <div className="glass !p-0 overflow-hidden flex flex-col">
-              <div className="px-5 py-4 border-b border-gray-100">
+              <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
                 <h2 className="font-semibold flex items-center gap-2">
                   <FaHistory className="text-accent h-4 w-4" /> All Requests — Full History ({allRequests.length})
                 </h2>
@@ -1146,7 +1148,7 @@ export default function LeaveClient({
                   allRequests.map((r) => {
                     const expanded = expandedIds.has(r.id);
                     return (
-                      <div key={r.id} className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                      <div key={r.id} className="flex items-start gap-3 rounded-xl glass-inset p-4">
                         <div className="min-w-0 flex-1">
                           <p className="font-medium text-sm truncate">{r.employee_name}</p>
                           <p className="text-xs text-muted truncate">
@@ -1156,7 +1158,7 @@ export default function LeaveClient({
                             {r.auto_converted_to_unpaid && (
                               <span
                                 title="Automatically converted to Unpaid — the employee's balance for this period was exhausted."
-                                className="ml-1 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700"
+                                className="ml-1 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
                               >
                                 <FaExchangeAlt className="h-2 w-2" /> auto → unpaid
                               </span>
@@ -1186,7 +1188,7 @@ export default function LeaveClient({
                             onClick={() => deleteRequest(r)}
                             disabled={deletingRequestId === r.id}
                             title="Delete this leave request and clear any hours it filled in"
-                            className="inline-flex items-center gap-1 text-[10px] font-medium text-red-600 hover:underline disabled:opacity-50"
+                            className="inline-flex items-center gap-1 text-[10px] font-medium text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
                           >
                             <FaTrash className="h-2.5 w-2.5" />
                             {deletingRequestId === r.id ? "Deleting…" : "Delete"}
@@ -1201,7 +1203,7 @@ export default function LeaveClient({
           )}
 
           <div className="glass !p-0 overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-gray-100">
+            <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
               <h2 className="font-semibold">My Requests</h2>
             </div>
             <div className="flex flex-col gap-3 p-3 max-h-[28rem] overflow-y-auto scrollbar-thin">
@@ -1211,7 +1213,7 @@ export default function LeaveClient({
                 myRequests.map((r) => {
                   const expanded = expandedIds.has(r.id);
                   return (
-                  <div key={r.id} className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                  <div key={r.id} className="flex items-start gap-3 rounded-xl glass-inset p-4">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-sm truncate">
                         {formatDate(r.start_date)} – {formatDate(r.end_date)}
@@ -1223,7 +1225,7 @@ export default function LeaveClient({
                         {r.auto_converted_to_unpaid && (
                           <span
                             title="Your balance for this period was exhausted — applied as Unpaid instead."
-                            className="ml-1 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700"
+                            className="ml-1 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
                           >
                             <FaExchangeAlt className="h-2 w-2" /> auto → unpaid
                           </span>
@@ -1263,7 +1265,7 @@ export default function LeaveClient({
           <LeaveCalendar requests={allRequests} />
 
           <div className="glass !p-0 overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-gray-100">
+            <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
               <h2 className="font-semibold flex items-center gap-2">
                 <FaCalendarAlt className="text-accent h-4 w-4" /> Employee Leave Balances
               </h2>
@@ -1275,7 +1277,7 @@ export default function LeaveClient({
             </div>
             <div className="overflow-x-auto scrollbar-x-thin">
               <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-muted">
+                <thead className="bg-black/5 dark:bg-white/5 text-left text-xs uppercase tracking-wide text-muted">
                   <tr>
                     <th className="px-4 py-2.5">Employee</th>
                     <th className="px-4 py-2.5">Period</th>
@@ -1285,7 +1287,7 @@ export default function LeaveClient({
                     <th className="px-4 py-2.5"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-[color:var(--glass-border)]">
                   {allUsers.map((u) => {
                     const bal = leaveBalances[u.id];
                     const annualTotal = bal ? bal.annual_total : DEFAULT_ANNUAL_LEAVE_DAYS;
@@ -1304,13 +1306,13 @@ export default function LeaveClient({
                           {!bal && <span className="italic"> (default)</span>}
                         </td>
                         <td className="px-4 py-2.5">
-                          <span className={usage.annualUsed > annualTotal ? "font-semibold text-red-600" : ""}>
+                          <span className={usage.annualUsed > annualTotal ? "font-semibold text-red-600 dark:text-red-400" : ""}>
                             {usage.annualUsed}
                           </span>
                           <span className="text-muted">/{annualTotal}</span>
                         </td>
                         <td className="px-4 py-2.5">
-                          <span className={usage.sickUsed > sickTotal ? "font-semibold text-red-600" : ""}>
+                          <span className={usage.sickUsed > sickTotal ? "font-semibold text-red-600 dark:text-red-400" : ""}>
                             {usage.sickUsed}
                           </span>
                           <span className="text-muted">/{sickTotal}</span>
@@ -1321,7 +1323,9 @@ export default function LeaveClient({
                               <span
                                 title={`${warn.sickDaysThisQuarter} sick days this quarter`}
                                 className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${
-                                  hasCert ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
+                                  hasCert
+                                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                    : "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
                                 }`}
                               >
                                 <FaFileMedical className="h-2.5 w-2.5" /> {hasCert ? "Cert on file" : "Cert needed"}
@@ -1330,7 +1334,7 @@ export default function LeaveClient({
                             {warn?.isFrequent && (
                               <span
                                 title={`${warn.recentRequestCount} approved requests in the last ${FREQUENT_LEAVE_WINDOW_DAYS} days`}
-                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700"
+                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
                               >
                                 <FaExclamationTriangle className="h-2.5 w-2.5" /> Frequent
                               </span>
@@ -1338,7 +1342,7 @@ export default function LeaveClient({
                             {warn && warn.carryForwardExcess > 0 && (
                               <span
                                 title={`${warn.carryForwardExcess} unused day(s) will lapse at year-end — only ${ANNUAL_CARRY_FORWARD_CAP} carry forward`}
-                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-sky-100 text-sky-700"
+                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300"
                               >
                                 <FaExclamationTriangle className="h-2.5 w-2.5" /> {warn.carryForwardExcess}d lapsing
                               </span>
@@ -1370,25 +1374,25 @@ export default function LeaveClient({
           Admin (canViewCompOffs vs. canDecide everywhere else). */}
       {canViewCompOffs && (
         <div className="mt-6 glass !p-0 overflow-hidden flex flex-col">
-          <div className="px-5 py-4 border-b border-gray-100">
+          <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
             <h2 className="font-semibold flex items-center gap-2">
               <FaExchangeAlt className="text-accent h-4 w-4" /> Comp-Offs (Special Vacation)
             </h2>
             <p className="text-xs text-muted mt-0.5">
               Who&apos;s banked a worked holiday/Saturday, and who&apos;s used one as leave.{" "}
-              <span className="text-amber-700">Amber</span> = pending, <span className="text-emerald-700">green</span> = approved.
+              <span className="text-amber-700 dark:text-amber-400">Amber</span> = pending, <span className="text-emerald-700 dark:text-emerald-400">green</span> = approved.
             </p>
           </div>
           <div className="overflow-x-auto scrollbar-x-thin">
             <table className="w-full text-sm">
-              <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-muted">
+              <thead className="bg-black/5 dark:bg-white/5 text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-4 py-2.5">Employee</th>
                   <th className="px-4 py-2.5">Special Vacation Banked Dates</th>
                   <th className="px-4 py-2.5">Special Vacation Used Dates</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-[color:var(--glass-border)]">
                 {compOffSummary.length === 0 ? (
                   <tr>
                     <td colSpan={3} className="px-4 py-8 text-center text-muted">
@@ -1432,8 +1436,8 @@ export default function LeaveClient({
               onClick={() => setStatHolidayHalf((h) => !h)}
               className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                 statHolidayHalf
-                  ? "border-amber-300 bg-amber-50 text-amber-700"
-                  : "border-gray-200 text-muted hover:bg-gray-50"
+                  ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300"
+                  : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
               }`}
             >
               {statHolidayHalf ? "½ day" : "Full day"}
@@ -1447,15 +1451,15 @@ export default function LeaveClient({
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-sm text-muted">
-                Employees <span className="text-gray-400">({statHolidaySelectedIds.size} selected)</span>
+                Employees <span className="text-muted">({statHolidaySelectedIds.size} selected)</span>
               </label>
               <button type="button" onClick={toggleStatHolidaySelectAll} className="text-xs text-accent hover:underline">
                 {statHolidaySelectedIds.size === allUsers.length ? "Deselect all" : "Select all"}
               </button>
             </div>
-            <div className="rounded-lg border border-gray-200 divide-y divide-gray-100 max-h-56 overflow-y-auto scrollbar-y-thin">
+            <div className="rounded-lg border border-[color:var(--glass-border)] divide-y divide-[color:var(--glass-border)] max-h-56 overflow-y-auto scrollbar-y-thin">
               {allUsers.map((u) => (
-                <label key={u.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-gray-50">
+                <label key={u.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-accent/10">
                   <input
                     type="checkbox"
                     checked={statHolidaySelectedIds.has(u.id)}
@@ -1509,7 +1513,7 @@ export default function LeaveClient({
           </div>
           <div>
             <label className="text-sm text-muted mb-1 block">
-              Dates <span className="text-gray-400">(each one independent — don&apos;t need to be consecutive)</span>
+              Dates <span className="text-muted">(each one independent — don&apos;t need to be consecutive)</span>
             </label>
             <div className="flex flex-col gap-2">
               {addLeaveEntries.map((entry, i) => (
@@ -1528,7 +1532,7 @@ export default function LeaveClient({
                     type="button"
                     onClick={() => updateEntryRow(i, { half: !entry.half })}
                     className={`shrink-0 px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
-                      entry.half ? "border-amber-300 bg-amber-50 text-amber-700" : "border-gray-200 text-muted hover:bg-gray-50"
+                      entry.half ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300" : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
                     }`}
                   >
                     {entry.half ? "½ day" : "Full day"}
@@ -1537,7 +1541,7 @@ export default function LeaveClient({
                     <button
                       type="button"
                       onClick={() => removeEntryRow(i)}
-                      className="shrink-0 p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                      className="shrink-0 p-2 rounded-lg text-red-600 hover:bg-red-500/10 dark:text-red-400 transition-colors"
                       title="Remove this date"
                     >
                       <FaTrash className="h-3 w-3" />

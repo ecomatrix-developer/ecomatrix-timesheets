@@ -14,11 +14,8 @@ export default async function LoginPage({
   const { reason } = await searchParams;
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center px-4 py-10"
-      style={{ background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)" }}
-    >
-      <div className="bg-white shadow-lg w-full max-w-4xl overflow-hidden grid grid-cols-1 md:grid-cols-2 rounded-2xl">
+    <div className="min-h-screen flex items-center justify-center px-4 py-10">
+      <div className="glass-strong w-full max-w-4xl overflow-hidden grid grid-cols-1 md:grid-cols-2 rounded-2xl">
         <div className="hidden md:block">
           <LoginIllustration />
         </div>

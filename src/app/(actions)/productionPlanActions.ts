@@ -2,17 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession, isAdminOrAbove } from "@/lib/session";
-import { getProductionPlanWeek, getAllUsers, type ProductionPlanWeek, type ProductionPlanRow } from "@/lib/data";
+import {
+  getProductionPlanWeek,
+  getProductionPlanEligibleEmployees,
+  type ProductionPlanWeek,
+  type ProductionPlanRow,
+} from "@/lib/data";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sendHtmlEmail } from "@/lib/mailer";
 import { PRODUCTION_PLAN_WEEKLY_CAPACITY } from "@/lib/constants";
-
-// Abeer, 2026-11-29: "no editing email give a button there finalise
-// planing... when clicked on then send email of complete snapshot" —
-// pin/unpin/hour edits no longer email anything by themselves; the only
-// email is the one explicit "Finalize Planning" send below. TEMPORARY
-// dev-phase recipient list.
-const PRODUCTION_PLAN_EMAIL_RECIPIENTS = ["abeergandhi2@gmail.com", "gandhiabeer2@gmail.com"];
+import { format, parseISO } from "date-fns";
 
 async function requireAdminOrAbove() {
   const session = await requireSession();
@@ -28,7 +27,8 @@ export async function getProductionPlanWeekAction(
 ): Promise<{ success: boolean; week?: ProductionPlanWeek; error?: string }> {
   await requireSession();
   try {
-    const week = await getProductionPlanWeek(weekStart);
+    const eligible = await getProductionPlanEligibleEmployees();
+    const week = await getProductionPlanWeek(weekStart, eligible.map((u) => u.id));
     return { success: true, week };
   } catch (err) {
     const code = (err as { code?: string })?.code;
@@ -94,15 +94,21 @@ export async function unpinProductionPlanProjectAction(
   return { success: true };
 }
 
+export type ProductionPlanRowTarget = { projectId: string; category?: undefined } | { projectId?: undefined; category: string };
+
 /**
- * Admin/Super Admin types a planned-hours projection for one employee on
- * one project row — only ever actually shown (see getProductionPlanWeek)
- * when that employee has no LIVE unsubmitted timesheet hours of their
- * own for it yet, so this can never silently override real data.
+ * Abeer, 2026-11-30: "make all the fields editable... admin can edit the
+ * existing hours of an employee... should not reflect back to the
+ * respective users" — Edit mode lets an Admin/Super Admin type a number
+ * for ANY row (a project OR one of the 4 freely-editable categories:
+ * Training/Research, Overhead, PTO, PTO BANKING), even one that already
+ * has the employee's own live hours — this always wins for display in
+ * getProductionPlanWeek. Writes only to this overlay table, never to
+ * timesheet_entries, so the employee's own Timesheet grid never changes.
  */
-export async function updateProductionPlanManualHoursAction(
+export async function updateProductionPlanOverlayAction(
   weekStart: string,
-  projectId: string,
+  target: ProductionPlanRowTarget,
   employeeId: string,
   hours: number
 ): Promise<{ success: boolean; error?: string }> {
@@ -111,13 +117,13 @@ export async function updateProductionPlanManualHoursAction(
     return { success: false, error: "Enter a valid, non-negative number of hours." };
   }
 
-  const { data: existing } = await supabaseAdmin
+  let query = supabaseAdmin
     .from("production_plan_manual_hours")
     .select("id")
     .eq("week_start", weekStart)
-    .eq("project_id", projectId)
-    .eq("employee_id", employeeId)
-    .maybeSingle();
+    .eq("employee_id", employeeId);
+  query = target.projectId ? query.eq("project_id", target.projectId) : query.eq("category", target.category as string);
+  const { data: existing } = await query.maybeSingle();
 
   if (existing) {
     const { error } = await supabaseAdmin
@@ -128,17 +134,51 @@ export async function updateProductionPlanManualHoursAction(
   } else {
     const { error } = await supabaseAdmin.from("production_plan_manual_hours").insert({
       week_start: weekStart,
-      project_id: projectId,
+      project_id: target.projectId ?? null,
+      category: target.category ?? null,
       employee_id: employeeId,
       hours,
       updated_by: session.userId,
     });
     if (error) {
       if (error.code === "PGRST205") {
-        return { success: false, error: "This needs supabase_patch_31_production_plan_manual_hours.sql run first." };
+        return { success: false, error: "This needs supabase_patch_32_production_plan_overlay_and_eta.sql run first." };
       }
       return { success: false, error: error.message };
     }
+  }
+
+  revalidatePath("/production_planning");
+  return { success: true };
+}
+
+/**
+ * Abeer, 2026-11-30: per-week, per-project ETA — a fresh date for this
+ * project in THIS week's plan only, not a permanent property of the
+ * project (confirmed with the user). `null` clears it.
+ */
+export async function updateProductionPlanProjectEtaAction(
+  weekStart: string,
+  projectId: string,
+  etaDate: string | null
+): Promise<{ success: boolean; error?: string }> {
+  const session = await requireAdminOrAbove();
+
+  const { error } = await supabaseAdmin.from("production_plan_project_eta").upsert(
+    {
+      week_start: weekStart,
+      project_id: projectId,
+      eta_date: etaDate,
+      updated_by: session.userId,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "week_start,project_id" }
+  );
+  if (error) {
+    if (error.code === "PGRST205") {
+      return { success: false, error: "This needs supabase_patch_32_production_plan_overlay_and_eta.sql run first." };
+    }
+    return { success: false, error: error.message };
   }
 
   revalidatePath("/production_planning");
@@ -162,8 +202,8 @@ function rowLabelForEmail(r: ProductionPlanRow): string {
  */
 export async function finalizeProductionPlanAction(weekStart: string): Promise<{ success: boolean; error?: string }> {
   const session = await requireAdminOrAbove();
-  const week = await getProductionPlanWeek(weekStart);
-  const employees = await getAllUsers();
+  const employees = await getProductionPlanEligibleEmployees();
+  const week = await getProductionPlanWeek(weekStart, employees.map((u) => u.id));
   const nameById = new Map(employees.map((u) => [u.id, u.name]));
 
   const employeeIdsWithData = [...new Set(week.rows.flatMap((r) => Object.keys(r.entries)))];
@@ -177,6 +217,10 @@ export async function finalizeProductionPlanAction(weekStart: string): Promise<{
   // Abeer, 2026-11-29: "the project total hours is not coming on the
   // email, so just add that" — per-row Total column, matching the
   // on-screen grid's own rightmost column exactly.
+  // Abeer, 2026-11-30: "add one project ETA at the very first column
+  // just after the project's name... make sure the complete format
+  // would be sent across the emails as well" — ETA column right after
+  // the row label, same position as the on-screen grid.
   const headerCells = employeeIds
     .map((id) => `<th style="padding:4px 8px;border:1px solid #ddd;">${nameById.get(id) ?? "?"}</th>`)
     .join("");
@@ -186,7 +230,8 @@ export async function finalizeProductionPlanAction(weekStart: string): Promise<{
         .map((id) => `<td style="padding:4px 8px;border:1px solid #ddd;text-align:center;">${r.entries[id] ? r.entries[id] : ""}</td>`)
         .join("");
       const rowTotalHours = Object.values(r.entries).reduce((s, v) => s + (v || 0), 0);
-      return `<tr><td style="padding:4px 8px;border:1px solid #ddd;">${rowLabelForEmail(r)}</td>${cells}<td style="padding:4px 8px;border:1px solid #ddd;text-align:center;font-weight:bold;">${rowTotalHours || ""}</td></tr>`;
+      const etaCell = r.eta ? format(parseISO(r.eta), "LLL d, yyyy") : "";
+      return `<tr><td style="padding:4px 8px;border:1px solid #ddd;">${rowLabelForEmail(r)}</td><td style="padding:4px 8px;border:1px solid #ddd;text-align:center;">${etaCell}</td>${cells}<td style="padding:4px 8px;border:1px solid #ddd;text-align:center;font-weight:bold;">${rowTotalHours || ""}</td></tr>`;
     })
     .join("");
   const totalCells = employeeIds
@@ -202,17 +247,23 @@ export async function finalizeProductionPlanAction(weekStart: string): Promise<{
   const html = `
     <p>Production plan finalized for the week of <strong>${weekStart}</strong> to ${week.weekEnd} by ${session.name}.</p>
     <table style="border-collapse:collapse;font-size:12px;">
-      <thead><tr><th style="padding:4px 8px;border:1px solid #ddd;">Projects Tag</th>${headerCells}<th style="padding:4px 8px;border:1px solid #ddd;">Total</th></tr></thead>
+      <thead><tr><th style="padding:4px 8px;border:1px solid #ddd;">Projects Tag</th><th style="padding:4px 8px;border:1px solid #ddd;">ETA</th>${headerCells}<th style="padding:4px 8px;border:1px solid #ddd;">Total</th></tr></thead>
       <tbody>
         ${bodyRows}
-        <tr style="font-weight:bold;background:#fef3c7;"><td style="padding:4px 8px;border:1px solid #ddd;">Total</td>${totalCells}<td style="padding:4px 8px;border:1px solid #ddd;"></td></tr>
-        <tr style="font-weight:bold;background:#f3f4f6;"><td style="padding:4px 8px;border:1px solid #ddd;">Availability</td>${availabilityCells}<td style="padding:4px 8px;border:1px solid #ddd;"></td></tr>
+        <tr style="font-weight:bold;background:#fef3c7;"><td style="padding:4px 8px;border:1px solid #ddd;">Total</td><td style="padding:4px 8px;border:1px solid #ddd;"></td>${totalCells}<td style="padding:4px 8px;border:1px solid #ddd;"></td></tr>
+        <tr style="font-weight:bold;background:#f3f4f6;"><td style="padding:4px 8px;border:1px solid #ddd;">Availability</td><td style="padding:4px 8px;border:1px solid #ddd;"></td>${availabilityCells}<td style="padding:4px 8px;border:1px solid #ddd;"></td></tr>
       </tbody>
     </table>
   `;
 
+  // Abeer, 2026-11-30: "every employee, everyone in the tool must
+  // receive the email" — replaces the 2 hardcoded dev addresses.
+  // Confirmed with the user: same set as the grid (Consultants/
+  // Accountants excluded from both).
+  const recipients = employees.map((u) => u.email).filter((e): e is string => !!e);
+
   const result = await sendHtmlEmail(
-    PRODUCTION_PLAN_EMAIL_RECIPIENTS,
+    recipients,
     `Production Plan finalized — ${weekStart} to ${week.weekEnd}`,
     html,
     `Production plan finalized for the week of ${weekStart} to ${week.weekEnd} by ${session.name}.`

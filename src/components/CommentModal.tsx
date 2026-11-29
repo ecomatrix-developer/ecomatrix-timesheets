@@ -144,16 +144,16 @@ export default function CommentModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            className={`relative my-auto w-full rounded-xl border border-gray-200 bg-white shadow-2xl ${
+            className={`relative my-auto w-full rounded-xl glass-strong ${
               isProject ? "max-w-2xl" : "max-w-md"
             } max-h-[calc(100dvh-2rem)] overflow-y-auto scrollbar-thin text-foreground`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[color:var(--glass-border)]">
               <h3 className="font-semibold text-base">
                 {readOnly ? "View Comment" : isProject ? "Add Detailed Comment" : "Add Comment"}
               </h3>
-              <button onClick={onClose} className="text-muted hover:text-foreground p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
+              <button onClick={onClose} className="text-muted hover:text-foreground p-1.5 rounded-lg hover:bg-accent/10 transition-colors">
                 <FaTimes className="h-4 w-4" />
               </button>
             </div>
@@ -164,9 +164,9 @@ export default function CommentModal({
               ) : isProject ? (
                 <>
                   {displayComment && (
-                    <div className="mb-4 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2.5">
-                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700">Saved comment</p>
-                      <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-gray-700">{displayComment}</p>
+                    <div className="mb-4 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2.5 dark:border-sky-800/50 dark:bg-sky-950/40">
+                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">Saved comment</p>
+                      <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">{displayComment}</p>
                     </div>
                   )}
                   <p className="text-sm text-muted mb-4">
@@ -174,18 +174,18 @@ export default function CommentModal({
                     will be updated to match the sum below.
                   </p>
 
-                  <div className="rounded-xl border border-gray-200">
-                    <div className="grid grid-cols-[88px_1fr_36px] sm:grid-cols-[96px_1fr_1fr_36px] gap-2 px-3 py-2 bg-gray-50 border-b border-gray-200 text-xs font-semibold text-muted rounded-t-xl">
+                  <div className="rounded-xl border border-[color:var(--glass-border)]">
+                    <div className="grid grid-cols-[88px_1fr_36px] sm:grid-cols-[96px_1fr_1fr_36px] gap-2 px-3 py-2 glass-inset border-b border-[color:var(--glass-border)] text-xs font-semibold text-muted rounded-t-xl">
                       <span>Hours</span>
                       <span>Category</span>
                       <span className="hidden sm:block">Detail</span>
                       <span />
                     </div>
-                    <div className="divide-y divide-gray-100">
+                    <div className="divide-y divide-[color:var(--glass-border)]">
                       {rows.map((row, i) => (
                         <div
                           key={i}
-                          className={`grid grid-cols-[88px_1fr_36px] sm:grid-cols-[96px_1fr_1fr_36px] gap-2 px-3 py-2.5 items-start bg-white ${
+                          className={`grid grid-cols-[88px_1fr_36px] sm:grid-cols-[96px_1fr_1fr_36px] gap-2 px-3 py-2.5 items-start ${
                             i === rows.length - 1 ? "rounded-b-xl" : ""
                           }`}
                         >
@@ -235,7 +235,7 @@ export default function CommentModal({
                           )}
                           <button
                             onClick={() => removeRow(i)}
-                            className="text-red-600 hover:text-red-700 hover:bg-red-50 p-1.5 rounded-lg transition-colors justify-self-end"
+                            className="text-danger hover:bg-danger/10 p-1.5 rounded-lg transition-colors justify-self-end"
                             title="Remove row"
                           >
                             <FaTrash className="h-3 w-3" />
@@ -252,7 +252,7 @@ export default function CommentModal({
                     <FaPlus className="h-3 w-3" /> Add Row
                   </button>
                   {validationError && (
-                    <p role="alert" className="mt-2 text-xs text-red-600">{validationError}</p>
+                    <p role="alert" className="mt-2 text-xs text-danger">{validationError}</p>
                   )}
                 </>
               ) : (
@@ -266,7 +266,7 @@ export default function CommentModal({
               )}
             </div>
 
-            <div className="flex justify-end gap-2 px-5 py-4 border-t border-gray-100">
+            <div className="flex justify-end gap-2 px-5 py-4 border-t border-[color:var(--glass-border)]">
               <button onClick={onClose} className="btn-ghost px-4 py-2 text-sm">
                 Close
               </button>

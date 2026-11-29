@@ -24,10 +24,10 @@ import {
 } from "react-icons/fa";
 
 const STATUS_BADGE: Record<string, string> = {
-  active: "bg-emerald-100 text-emerald-700 border-emerald-200",
-  completed: "bg-sky-100 text-sky-700 border-sky-200",
-  "re-work": "bg-amber-100 text-amber-700 border-amber-200",
-  archived: "bg-zinc-100 text-zinc-600 border-zinc-200",
+  active: "bg-success/10 text-success border-success/30",
+  completed: "bg-info/10 text-info border-info/30",
+  "re-work": "bg-warning/10 text-warning border-warning/30",
+  archived: "glass-inset text-muted border-[color:var(--glass-border)]",
 };
 
 const STATUS_ICON: Record<string, typeof FaPlayCircle> = {
@@ -150,7 +150,7 @@ export default function DashboardProjectsTable({
       transition={{ delay: 0.2 }}
       className="mt-6 !p-0 overflow-hidden"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-3 border-b border-gray-100 gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-3 border-b border-[color:var(--glass-border)] gap-2">
         <div className="flex items-center gap-2">
           <h6 className="font-semibold text-accent text-sm">Your Projects</h6>
           <span className="text-xs text-muted">({totalItems} matching)</span>
@@ -165,7 +165,7 @@ export default function DashboardProjectsTable({
         )}
       </div>
 
-      <div className="p-4 border-b border-gray-100 bg-gray-50/50 flex flex-col gap-3">
+      <div className="p-4 border-b border-[color:var(--glass-border)] glass-inset flex flex-col gap-3">
         <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1 min-w-0">
             <input
@@ -196,7 +196,7 @@ export default function DashboardProjectsTable({
               <button
                 type="button"
                 onClick={clearAll}
-                className="px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-red-200 shrink-0"
+                className="px-3 py-1.5 text-xs text-danger hover:bg-danger/10 rounded-lg transition-colors border border-danger/30 shrink-0"
               >
                 Clear
               </button>
@@ -215,7 +215,7 @@ export default function DashboardProjectsTable({
                 className={`px-2.5 py-1 rounded-full border transition-colors ${
                   active
                     ? "bg-accent text-white border-accent"
-                    : "border-gray-200 text-muted hover:text-foreground bg-white"
+                    : "border-[color:var(--glass-border)] text-muted hover:text-foreground hover:bg-accent/10"
                 }`}
               >
                 {status}
@@ -233,7 +233,7 @@ export default function DashboardProjectsTable({
                 className={`px-2.5 py-1 rounded-full border transition-colors ${
                   active
                     ? "bg-accent text-white border-accent"
-                    : "border-gray-200 text-muted hover:text-foreground bg-white"
+                    : "border-[color:var(--glass-border)] text-muted hover:text-foreground hover:bg-accent/10"
                 }`}
               >
                 {type}
@@ -272,7 +272,7 @@ export default function DashboardProjectsTable({
                     </div>
                     <span
                       className={`shrink-0 inline-flex items-center gap-1 text-[10px] px-2 py-1 rounded-full border font-medium ${
-                        STATUS_BADGE[p.status] ?? "bg-gray-100 text-gray-600 border-gray-200"
+                        STATUS_BADGE[p.status] ?? "glass-inset text-muted border-[color:var(--glass-border)]"
                       }`}
                     >
                       <StatusIcon className="h-2.5 w-2.5" />
@@ -285,7 +285,7 @@ export default function DashboardProjectsTable({
                       <FaHashtag className="h-2.5 w-2.5" />
                       {p.project_number ?? "No number"}
                     </span>
-                    <span className="inline-flex items-center gap-1 bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full">
+                    <span className="inline-flex items-center gap-1 glass-inset text-muted px-2 py-0.5 rounded-full">
                       <TypeIcon className="h-2.5 w-2.5" />
                       {p.project_type}
                     </span>
@@ -296,7 +296,7 @@ export default function DashboardProjectsTable({
           </div>
         ) : (
           <div className="text-center py-8 text-muted">
-            <FaFolderOpen className="mx-auto mb-3 h-8 w-8 text-gray-300" />
+            <FaFolderOpen className="mx-auto mb-3 h-8 w-8 text-muted opacity-50" />
             <p>No projects match your search query or filters.</p>
           </div>
         )}

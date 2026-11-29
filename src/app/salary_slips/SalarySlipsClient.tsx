@@ -401,7 +401,7 @@ export default function SalarySlipsClient({
         {/* ---------------- LIVE PREVIEW ---------------- */}
         <div className="lg:sticky lg:top-6">
           <div className="glass !p-0 overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-gray-100 bg-gray-50/60">
+            <div className="px-4 py-2.5 border-b border-[color:var(--glass-border)] glass-inset">
               <p className="text-xs font-semibold text-muted">Live Preview</p>
             </div>
             <div className="bg-white p-6 text-[11px] text-gray-800 max-h-[75vh] overflow-y-auto scrollbar-thin">
@@ -584,18 +584,18 @@ export default function SalarySlipsClient({
 
       {/* ---------------- HISTORY ---------------- */}
       <div className="glass !p-0 overflow-hidden mt-6">
-        <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-2">
+        <div className="px-5 py-4 border-b border-[color:var(--glass-border)] flex items-center gap-2">
           <FaHistory className="text-accent h-4 w-4" />
           <h2 className="font-semibold text-sm">Recently Generated Salary Slips</h2>
         </div>
-        <div className="divide-y divide-gray-100">
+        <div className="divide-y divide-[color:var(--glass-border)]">
           {recentSlips.length === 0 ? (
             <p className="text-sm text-muted text-center py-10">No salary slips generated yet.</p>
           ) : (
             recentSlips.map((doc) => {
               const emp = usersById.get(doc.employeeId);
               return (
-                <div key={doc.documentId} className="flex items-center gap-3 px-5 py-3.5 hover:bg-gray-50 transition-colors">
+                <div key={doc.documentId} className="flex items-center gap-3 px-5 py-3.5 hover:bg-accent/10 transition-colors">
                   <div className="h-9 w-9 shrink-0 rounded-full bg-accent/10 text-accent flex items-center justify-center">
                     <FaUserTie className="h-4 w-4" />
                   </div>
@@ -617,7 +617,7 @@ export default function SalarySlipsClient({
                   <button
                     onClick={() => setToDelete(doc)}
                     title="Delete"
-                    className="shrink-0 p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                    className="shrink-0 p-2 rounded-lg text-danger hover:bg-danger/10 transition-colors"
                   >
                     <FaTrash className="h-3.5 w-3.5" />
                   </button>

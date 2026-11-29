@@ -15,7 +15,7 @@ const LOTTIE_SRC =
 
 export default function LoginIllustration() {
   return (
-    <div className="relative flex flex-col items-center justify-center h-full px-8 py-10 text-center bg-[#f8fafc]">
+    <div className="relative flex flex-col items-center justify-center h-full px-8 py-10 text-center glass-inset">
       <motion.div
         className="relative w-full max-w-xs"
         initial={{ opacity: 0, y: 16 }}
@@ -34,7 +34,7 @@ export default function LoginIllustration() {
         <div className="relative w-64 h-16 mx-auto">
           <Image src="/logo.png" alt="Eco Matrix Engineering" fill className="object-contain" sizes="256px" priority />
         </div>
-        <p className="mt-2 text-sm text-[#a0aec0] italic font-mono">
+        <p className="mt-2 text-sm text-muted italic font-mono">
           Bringing order to your office hours....
         </p>
       </motion.div>

@@ -4,7 +4,7 @@ import { supabaseAdmin } from "./supabaseAdmin";
 import type { BillingGroup, Client, ContactSubmission, ContactSubmissionMessage, DocumentFolder, EmployeeDocument, LeaveBalance, LeaveRequest, LeaveRequestMessage, LeaveSummary, Project, ProjectScope, PublicUser, Task, User } from "./types";
 import { DEFAULT_ANNUAL_LEAVE_DAYS, DEFAULT_SICK_LEAVE_DAYS, calendarYearForDate, MEDICAL_CERT_FOLDER_NAME } from "./leavePolicy";
 import { SALARY_SLIP_FOLDER_NAME, type RecentSalarySlip } from "./salarySlip";
-import { CATEGORIES_FOR_GRID } from "./constants";
+import { CATEGORIES_FOR_GRID, PRODUCTION_PLAN_ALWAYS_VISIBLE_LEAVE_CATEGORIES } from "./constants";
 
 export async function getAllUsers(): Promise<PublicUser[]> {
   const { data, error } = await supabaseAdmin
@@ -52,6 +52,30 @@ export const getAllUsersWithRoles = unstable_cache(getAllUsersWithRolesUncached,
   revalidate: 45,
   tags: ["users"],
 });
+
+/**
+ * Abeer, 2026-11-30: "we need to exclude consultant and accountant from
+ * there... the ones which are assigned as consultant or accountant
+ * should not be included in these grids" — the one shared source of
+ * truth for who belongs on Production Planning: not shown as a column,
+ * and their hours never counted into any row/employee/availability
+ * total. Also the recipient list for the "Finalize Planning" email
+ * (confirmed with the user: same set as the grid, so excluded there too).
+ */
+// Abeer, 2026-11-30: "remove Arti Rathi and Admin User, dont want them
+// there" — named exclusions (test/admin accounts), on top of the
+// consultant/accountant user_type exclusion above.
+const PRODUCTION_PLAN_EXCLUDED_NAMES = new Set(["Arti Rathi", "Admin User"]);
+
+export async function getProductionPlanEligibleEmployees(): Promise<PublicUser[]> {
+  const users = await getAllUsersWithRoles();
+  return users.filter(
+    (u) =>
+      u.user_type !== "consultant" &&
+      u.user_type !== "accountant" &&
+      !PRODUCTION_PLAN_EXCLUDED_NAMES.has(u.name)
+  );
+}
 
 // Same super_admin/admin resolution isSuperAdminOnly()/isAdminOrAbove() use
 // for a session, applied to a plain user row instead — access_level is
@@ -852,13 +876,25 @@ export interface ProductionPlanRow {
   projectId: string | null;
   label: string | null; // category name, when projectId is null
   project: Project | null;
-  entries: Record<string, number>; // employee_id -> hours actually displayed (live beats manual)
-  // Abeer, 2026-11-29: "when that project is added, superadmins and
-  // admins can add the hours as well to the emp" — which employee cells
-  // in `entries` came from that employee's OWN unsubmitted timesheet
-  // (never editable here) vs. an Admin/Super Admin's manually-typed
-  // planning number (editable, only shown until live data appears).
+  entries: Record<string, number>; // employee_id -> hours actually displayed (overlay beats live)
+  // Abeer, 2026-11-29: which employee cells in `entries` came from that
+  // employee's OWN timesheet (used for the "awaiting hours" badge and the
+  // read-only tooltip) vs. an Admin/Super Admin's overlay number.
   liveEmployeeIds: string[];
+  // Abeer, 2026-11-30: "make all the fields editable... admin can edit
+  // the existing hours of an employee... should not reflect back to the
+  // respective users" — once an Admin/Super Admin types a number here
+  // (Edit mode, any row), it always wins over the employee's own live
+  // number for DISPLAY in this view only — production_plan_manual_hours
+  // is a separate table the employee's real Timesheet grid never reads
+  // from. Tracked separately from liveEmployeeIds so the UI can tell
+  // "this is the employee's real number" apart from "an admin overrode
+  // this."
+  overriddenEmployeeIds: string[];
+  // Abeer, 2026-11-30: per-week, per-project estimated delivery date
+  // (production_plan_project_eta) — null for category rows and for any
+  // project that hasn't had one set for this particular week.
+  eta: string | null;
 }
 export interface ProductionPlanWeek {
   weekStart: string; // Monday, inclusive
@@ -882,12 +918,22 @@ export async function getProductionPlanPinnedWeeks(): Promise<string[]> {
   return [...new Set((data ?? []).map((r) => r.week_start as string))];
 }
 
+const ALWAYS_VISIBLE_LEAVE_SET = new Set<string>(PRODUCTION_PLAN_ALWAYS_VISIBLE_LEAVE_CATEGORIES);
+
 /**
  * Live view for one Monday-anchored week. weekStart MUST be a Monday
  * (callers — the calendar UI — only ever pass one); not enforced here to
  * keep this a pure read.
+ *
+ * Abeer, 2026-11-30: `eligibleEmployeeIds` excludes Consultants/
+ * Accountants ("should not be included in these grids") — filtered at
+ * the query level so they never contribute to a row/employee/
+ * availability total even silently.
  */
-export async function getProductionPlanWeek(weekStart: string): Promise<ProductionPlanWeek> {
+export async function getProductionPlanWeek(
+  weekStart: string,
+  eligibleEmployeeIds: string[]
+): Promise<ProductionPlanWeek> {
   const weekEnd = addDaysIso(weekStart, 6);
 
   const [
@@ -895,17 +941,20 @@ export async function getProductionPlanWeek(weekStart: string): Promise<Producti
     { data: submitted, error: subErr },
     { data: pinned, error: pinErr },
     { data: manualHours, error: manualErr },
+    { data: etaRows, error: etaErr },
   ] = await Promise.all([
     supabaseAdmin
       .from("timesheet_entries")
       .select("employee_id, entry_date, project_id, category, hours")
       .gte("entry_date", weekStart)
-      .lte("entry_date", weekEnd),
+      .lte("entry_date", weekEnd)
+      .in("employee_id", eligibleEmployeeIds),
     supabaseAdmin
       .from("submitted_days")
       .select("employee_id, entry_date")
       .gte("entry_date", weekStart)
-      .lte("entry_date", weekEnd),
+      .lte("entry_date", weekEnd)
+      .in("employee_id", eligibleEmployeeIds),
     supabaseAdmin
       .from("production_plan_pinned_projects")
       .select("project_id, sort_order")
@@ -913,7 +962,12 @@ export async function getProductionPlanWeek(weekStart: string): Promise<Producti
       .order("sort_order"),
     supabaseAdmin
       .from("production_plan_manual_hours")
-      .select("project_id, employee_id, hours")
+      .select("project_id, category, employee_id, hours")
+      .eq("week_start", weekStart)
+      .in("employee_id", eligibleEmployeeIds),
+    supabaseAdmin
+      .from("production_plan_project_eta")
+      .select("project_id, eta_date")
       .eq("week_start", weekStart),
   ]);
   if (entriesErr) throw entriesErr;
@@ -926,15 +980,19 @@ export async function getProductionPlanWeek(weekStart: string): Promise<Producti
   if (manualErr) {
     if ((manualErr as { code?: string }).code !== "PGRST205") throw manualErr;
   }
+  if (etaErr) {
+    if ((etaErr as { code?: string }).code !== "PGRST205") throw etaErr;
+  }
 
   const submittedKeys = new Set((submitted ?? []).map((s) => `${s.employee_id}|${s.entry_date}`));
+  const etaByProjectId = new Map((etaRows ?? []).map((r) => [r.project_id as string, r.eta_date as string | null]));
 
   const rowsByKey = new Map<string, ProductionPlanRow>();
   const order: string[] = [];
   function ensureRow(key: string, projectId: string | null, label: string | null): ProductionPlanRow {
     let row = rowsByKey.get(key);
     if (!row) {
-      row = { key, projectId, label, project: null, entries: {}, liveEmployeeIds: [] };
+      row = { key, projectId, label, project: null, entries: {}, liveEmployeeIds: [], overriddenEmployeeIds: [], eta: null };
       rowsByKey.set(key, row);
       order.push(key);
     }
@@ -942,7 +1000,13 @@ export async function getProductionPlanWeek(weekStart: string): Promise<Producti
   }
 
   for (const e of entries ?? []) {
-    if (submittedKeys.has(`${e.employee_id}|${e.entry_date}`)) continue; // only unsubmitted/draft hours
+    // Abeer, 2026-11-30: "show all the leaves... even if they are
+    // submitted... complete visibility" — the submitted-day exclusion
+    // below is skipped for these 5 leave categories only; every other
+    // row (projects, Training/Research, Overhead, PTO, PTO BANKING,
+    // Statutory holiday) keeps the old "drops off once submitted" rule.
+    const isAlwaysVisibleLeave = !e.project_id && ALWAYS_VISIBLE_LEAVE_SET.has(e.category ?? "");
+    if (!isAlwaysVisibleLeave && submittedKeys.has(`${e.employee_id}|${e.entry_date}`)) continue;
     const hours = Number(e.hours ?? 0);
     if (hours === 0) continue;
     const key = e.project_id ? `p:${e.project_id}` : `c:${e.category}`;
@@ -951,18 +1015,18 @@ export async function getProductionPlanWeek(weekStart: string): Promise<Producti
     if (!row.liveEmployeeIds.includes(e.employee_id)) row.liveEmployeeIds.push(e.employee_id);
   }
 
-  // Abeer, 2026-11-29: "when that project is added, superadmins and
-  // admins can add the hours as well to the emp" — an Admin/Super
-  // Admin's manually-typed planning number, only used for a (project,
-  // employee) cell that has no LIVE hours yet — the moment the employee
-  // logs real hours themselves, this is simply never consulted again for
-  // that cell (their own live number already won above).
+  // Abeer, 2026-11-30: "make all the fields editable... admin can edit
+  // the existing hours of an employee" — an Admin/Super Admin's overlay
+  // number, for a project OR category row, always wins over the
+  // employee's own live number for display here. Never written back to
+  // timesheet_entries, so the employee's real Timesheet grid is
+  // untouched either way.
   for (const m of manualHours ?? []) {
-    const key = `p:${m.project_id}`;
-    const row = ensureRow(key, m.project_id, null);
-    if (row.liveEmployeeIds.includes(m.employee_id)) continue;
+    const key = m.project_id ? `p:${m.project_id}` : `c:${m.category}`;
+    const row = ensureRow(key, m.project_id ?? null, m.project_id ? null : m.category ?? null);
     const hours = Number(m.hours ?? 0);
-    if (hours > 0) row.entries[m.employee_id] = hours;
+    row.entries[m.employee_id] = hours;
+    if (!row.overriddenEmployeeIds.includes(m.employee_id)) row.overriddenEmployeeIds.push(m.employee_id);
   }
 
   // Pinned projects show up even with zero current unsubmitted hours —
@@ -992,6 +1056,7 @@ export async function getProductionPlanWeek(weekStart: string): Promise<Producti
       if (!key.startsWith("p:")) continue;
       const row = rowsByKey.get(key)!;
       row.project = projectById.get(key.slice(2)) ?? null;
+      row.eta = etaByProjectId.get(key.slice(2)) ?? null;
     }
   }
 

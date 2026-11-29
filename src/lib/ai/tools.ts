@@ -37,7 +37,7 @@ export const AI_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_employee_hours_summary",
     description:
-      "Total hours logged by one employee over a date range, split by project and by leave category (PTO, Vacation, Sicktime, etc). Dates default to all-time if omitted.",
+      "Total hours logged by one employee over a date range, split by project and by leave category (PTO, Annual/Earned Leave, Sick Leave, etc). Dates default to all-time if omitted.",
     input_schema: {
       type: "object",
       properties: {
@@ -65,7 +65,7 @@ export const AI_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_leave_summary",
     description:
-      "Leave/category hours (Statutory holiday, Vacation, Special Vacation, Sicktime, Training / Research, Overhead, PTO, PTO BANKING, Special Vacation Banking) for one employee, or org-wide if employee is omitted.",
+      "Leave/category hours (Statutory holiday, Annual/Earned Leave, Special Vacation, Sick Leave, Training / Research, Overhead, PTO, PTO BANKING, Special Vacation Banking) for one employee, or org-wide if employee is omitted.",
     input_schema: {
       type: "object",
       properties: {

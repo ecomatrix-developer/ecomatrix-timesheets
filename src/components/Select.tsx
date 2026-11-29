@@ -24,6 +24,17 @@ export default function Select({
   placeholder = "Select…",
   disabled,
   className = "",
+  // Abeer, 2026-11-29: "give a scrollbar there in that leave dropdown" —
+  // the day-by-day leave-type picker drops this into a very narrow
+  // column (flex-1 next to a date label and a toggle button), and
+  // multi-word labels like "Special Vacation Banking" were wrapping to
+  // 2-3 lines each with the default break-words behavior, ballooning the
+  // trigger button and the options panel instead of just scrolling.
+  // compact truncates with an ellipsis (full text still on hover via
+  // title) so every row stays one line and the panel's existing
+  // overflow-y-auto actually does something. Opt-in — default
+  // (break-words) is unchanged for every other Select in the app.
+  compact = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -31,6 +42,7 @@ export default function Select({
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  compact?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -108,7 +120,10 @@ export default function Select({
             : "border-gray-200 hover:border-gray-300"
         } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
       >
-        <span className={`break-words ${selected ? "text-foreground" : "text-gray-400 font-normal"}`}>
+        <span
+          title={compact && selected ? selected.label : undefined}
+          className={`${compact ? "min-w-0 truncate" : "break-words"} ${selected ? "text-foreground" : "text-gray-400 font-normal"}`}
+        >
           {selected ? selected.label : placeholder}
         </span>
         <FaChevronDown
@@ -164,7 +179,12 @@ export default function Select({
                           : "text-foreground hover:bg-gray-50"
                       }`}
                     >
-                      <span className="break-words">{opt.label}</span>
+                      <span
+                        className={compact ? "min-w-0 truncate" : "break-words"}
+                        title={compact ? opt.label : undefined}
+                      >
+                        {opt.label}
+                      </span>
                       {isSelected && <FaCheck className="h-3 w-3 shrink-0" />}
                     </button>
                   );

@@ -504,7 +504,7 @@ export default function InsightsClient({
 
         <ChartCard
           title="Leave &amp; Category Hours"
-          caption="Statutory holiday, Vacation, PTO, Sicktime, etc."
+          caption="Statutory holiday, Annual/Earned Leave, PTO, Sick Leave, etc."
           range={rangeFor("leave")}
           onRangeChange={(r) => setRangeFor("leave", r)}
           onReset={() => resetRange("leave")}

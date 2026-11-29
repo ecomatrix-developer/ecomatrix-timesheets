@@ -88,7 +88,7 @@ export default async function TimesheetPage({
       // single highest-traffic query in the app (every employee, every
       // page load) and mongo_id/employee_id/created_at/updated_at were
       // all dead weight over the wire.
-      .select("project_id, category, entry_date, hours, comment")
+      .select("project_id, category, entry_date, hours, comment, locked_by_leave_request_id")
       .eq("employee_id", session.userId)
       .gte("entry_date", firstDate)
       .lte("entry_date", lastDate),
@@ -123,13 +123,14 @@ export default async function TimesheetPage({
   const entriesByDate: Record<string, Record<string, GridEntryValue>> = {};
   for (const e of (entries ?? []) as Pick<
     TimesheetEntry,
-    "project_id" | "category" | "entry_date" | "hours" | "comment"
+    "project_id" | "category" | "entry_date" | "hours" | "comment" | "locked_by_leave_request_id"
   >[]) {
     const rowKey = e.project_id ? `p:${e.project_id}` : `c:${e.category}`;
     entriesByDate[e.entry_date] ??= {};
     entriesByDate[e.entry_date][rowKey] = {
       hours: Number(e.hours ?? 0),
       comment: e.comment ?? "",
+      lockedByLeaveRequestId: e.locked_by_leave_request_id ?? null,
     };
   }
 

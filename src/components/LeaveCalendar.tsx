@@ -35,6 +35,9 @@ const LEAVE_TYPE_COLORS: Record<LeaveType, string> = {
   casual: "bg-purple-100 text-purple-700 border-purple-200",
   unpaid: "bg-gray-200 text-gray-700 border-gray-300",
   other: "bg-teal-100 text-teal-700 border-teal-200",
+  special_vacation: "bg-indigo-100 text-indigo-700 border-indigo-200",
+  special_vacation_banking: "bg-amber-100 text-amber-700 border-amber-200",
+  statutory_holiday: "bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200",
 };
 
 // Solid-color dots for the phone-width month grid (below) — named chips
@@ -47,6 +50,9 @@ const LEAVE_TYPE_DOT: Record<LeaveType, string> = {
   casual: "bg-purple-500",
   unpaid: "bg-gray-500",
   other: "bg-teal-500",
+  special_vacation: "bg-indigo-500",
+  special_vacation_banking: "bg-amber-500",
+  statutory_holiday: "bg-fuchsia-500",
 };
 
 interface DayEntry {
@@ -323,10 +329,12 @@ export default function LeaveCalendar({ requests }: { requests: LeaveRequest[] }
           can still appear on old historical rows even though neither is
           offered on the New Request form anymore). */}
       <div className="px-5 py-2.5 border-b border-gray-100 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        {(["annual", "sick", "unpaid", "casual", "other"] as LeaveType[]).map((t) => (
+        {(["annual", "sick", "unpaid", "special_vacation", "special_vacation_banking", "casual", "other"] as LeaveType[]).map((t) => (
           <span key={t} className="flex items-center gap-1.5 text-xs text-muted">
             <span className={`h-2.5 w-2.5 rounded-full ${LEAVE_TYPE_DOT[t]}`} />
-            <span className="capitalize">{t}</span>
+            <span className={t.startsWith("special_vacation") ? "" : "capitalize"}>
+              {t === "special_vacation" ? "Special Vacation" : t === "special_vacation_banking" ? "Special Vacation Banking" : t}
+            </span>
           </span>
         ))}
       </div>

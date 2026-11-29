@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getSession, isSuperAdminOnly } from "@/lib/session";
+import { getSession, isSuperAdminOnly, isSuperAdminOrAccountant } from "@/lib/session";
 import {
   getLeaveRequestsForEmployee,
   getAllLeaveRequests,
@@ -7,9 +7,15 @@ import {
   getLeaveSummaryForEmployee,
   getAllUsers,
   getCurrentLeaveBalancesByEmployee,
-  getMedicalCertificateStatusByEmployee,
+  getMedicalCertificateUploadedAtByEmployee,
+  getCompOffSummary,
+  type CompOffSummaryRow,
 } from "@/lib/data";
-import { quarterRangeForDate } from "@/lib/leavePolicy";
+import {
+  quarterRangeForDate,
+  latestSickRequestCreatedAt,
+  medicalCertSatisfiesCurrentSickLeave,
+} from "@/lib/leavePolicy";
 import PageTransition from "@/components/PageTransition";
 import LeaveClient from "./LeaveClient";
 import type { LeaveRequest, LeaveRequestMessage, LeaveSummary, PublicUser, LeaveBalance } from "@/lib/types";
@@ -36,6 +42,11 @@ export default async function LeavePage() {
   if (!session) redirect("/login");
 
   const canDecide = isSuperAdminOnly(session);
+  // Abeer, 2026-11-29: "inside the leave portal for superadmins and
+  // accountant there will be a new table for this comp offs" — broader
+  // than canDecide (approve/reject stays Super-Admin-only); only this one
+  // table's visibility extends to Accountant.
+  const canViewCompOffs = isSuperAdminOrAccountant(session);
 
   let myRequests: LeaveRequest[] = [];
   let allRequests: LeaveRequest[] = [];
@@ -43,12 +54,13 @@ export default async function LeavePage() {
   let mySummary: LeaveSummary | null = null;
   let allUsers: PublicUser[] = [];
   let leaveBalances: Record<string, LeaveBalance> = {};
+  let compOffSummary: CompOffSummaryRow[] = [];
   // Abeer, 2026-11-27: "medical certificate after 3 single sick days in a
   // quarter... superadmins can see that document" — computed for
   // everyone, but only Super Admin gets the full org-wide map; a regular
   // employee only ever learns their OWN status (myCertOnFile), never
   // whether some other employee has filed one.
-  let medicalCertStatusByEmployee: Record<string, boolean> = {};
+  const medicalCertStatusByEmployee: Record<string, boolean> = {};
   let myCertOnFile = false;
   try {
     [myRequests, mySummary] = await Promise.all([
@@ -56,8 +68,13 @@ export default async function LeavePage() {
       getLeaveSummaryForEmployee(session.userId),
     ]);
     const quarter = quarterRangeForDate();
-    const certMap = await getMedicalCertificateStatusByEmployee(quarter.start).catch(() => ({}) as Record<string, boolean>);
-    myCertOnFile = certMap[session.userId] ?? false;
+    const certUploadedAtMap = await getMedicalCertificateUploadedAtByEmployee(quarter.start).catch(
+      () => ({}) as Record<string, string>
+    );
+    myCertOnFile = medicalCertSatisfiesCurrentSickLeave(
+      latestSickRequestCreatedAt(myRequests, session.userId, quarter.start),
+      certUploadedAtMap[session.userId] ?? null
+    );
     if (canDecide) {
       [allRequests, threads, allUsers, leaveBalances] = await Promise.all([
         getAllLeaveRequests(),
@@ -66,9 +83,17 @@ export default async function LeavePage() {
         getAllUsers(),
         getCurrentLeaveBalancesByEmployee(),
       ]);
-      medicalCertStatusByEmployee = certMap;
+      for (const u of allUsers) {
+        medicalCertStatusByEmployee[u.id] = medicalCertSatisfiesCurrentSickLeave(
+          latestSickRequestCreatedAt(allRequests, u.id, quarter.start),
+          certUploadedAtMap[u.id] ?? null
+        );
+      }
     } else {
       threads = await getLeaveRequestMessages(myRequests.map((r) => r.id));
+    }
+    if (canViewCompOffs) {
+      compOffSummary = await getCompOffSummary();
     }
   } catch (err) {
     const code = (err as { code?: string })?.code;
@@ -88,6 +113,8 @@ export default async function LeavePage() {
         leaveBalances={leaveBalances}
         medicalCertStatusByEmployee={medicalCertStatusByEmployee}
         myCertOnFile={myCertOnFile}
+        canViewCompOffs={canViewCompOffs}
+        compOffSummary={compOffSummary}
       />
     </PageTransition>
   );

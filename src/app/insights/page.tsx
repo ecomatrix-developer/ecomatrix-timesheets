@@ -59,6 +59,42 @@ async function getAllTimesheetEntriesForInsights() {
   return entries;
 }
 
+/**
+ * Abeer, 2026-11-29: "make sure all the superadmin and admin and other
+ * roles dashboards metrics are also calculated properly" — same fix
+ * already applied to /reports, /admin/timesheet_view, and the main
+ * Dashboard: every chart here was reading timesheet_entries directly,
+ * with no gate on submission status, so an unsubmitted draft value
+ * counted identically to a genuinely submitted one. Batched the same way
+ * as getAllTimesheetEntriesForInsights above, since submitted_days can
+ * also exceed PostgREST's 1000-row cap at scale.
+ */
+async function getAllSubmittedDaysForInsights(): Promise<Set<string>> {
+  const { count, error: countErr } = await supabaseAdmin
+    .from("submitted_days")
+    .select("*", { count: "exact", head: true });
+  if (countErr) throw countErr;
+
+  const total = count ?? 0;
+  const batches = Math.max(1, Math.ceil(total / BATCH_SIZE));
+  const results = await Promise.all(
+    Array.from({ length: batches }, (_, i) =>
+      supabaseAdmin
+        .from("submitted_days")
+        .select("employee_id, entry_date")
+        .order("id")
+        .range(i * BATCH_SIZE, i * BATCH_SIZE + BATCH_SIZE - 1)
+    )
+  );
+
+  const keys = new Set<string>();
+  for (const r of results) {
+    if (r.error) throw r.error;
+    for (const row of r.data ?? []) keys.add(`${row.employee_id}|${row.entry_date}`);
+  }
+  return keys;
+}
+
 // Abeer, 2026-11-23: "add proper caching to these pages ... Insights ...
 // only leave reports, timesheets as without caching." getAllProjects()/
 // getAllUsers() themselves stay UNCACHED (Reports and the AI assistant's
@@ -71,11 +107,13 @@ const getInsightsDataUncached = async (): Promise<{
   entries: Awaited<ReturnType<typeof getAllTimesheetEntriesForInsights>>;
   employees: { id: string; name: string }[];
 }> => {
-  const [projects, users, entries] = await Promise.all([
+  const [projects, users, rawEntries, submittedKeys] = await Promise.all([
     getAllProjects(),
     getAllUsers(),
     getAllTimesheetEntriesForInsights(),
+    getAllSubmittedDaysForInsights(),
   ]);
+  const entries = rawEntries.filter((e) => submittedKeys.has(`${e.employee_id}|${e.entry_date}`));
   const employees = (users as PublicUser[])
     .filter((u) => u.role === "employee")
     .map((u) => ({ id: u.id, name: u.name }));

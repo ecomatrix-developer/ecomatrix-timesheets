@@ -24,18 +24,21 @@ import {
   FaExclamationTriangle,
   FaFileMedical,
   FaUpload,
+  FaExchangeAlt,
 } from "react-icons/fa";
 import Select from "@/components/Select";
 import DatePicker from "@/components/DatePicker";
 import Modal from "@/components/Modal";
 import LeaveBalanceModal from "@/components/LeaveBalanceModal";
 import LeaveCalendar from "@/components/LeaveCalendar";
-import { toast } from "@/lib/toast";
+import { toast, confirmToast } from "@/lib/toast";
 import {
   createLeaveRequestAction,
   decideLeaveRequestAction,
   addLeaveRequestMessageAction,
   addLeaveForEmployeeAction,
+  addStatutoryHolidayForEmployeesAction,
+  deleteLeaveRequestAction,
   type LeaveRequestState,
 } from "@/app/(actions)/leaveActions";
 import { uploadMedicalCertificateAction, type UploadDocumentState } from "@/app/(actions)/documentActions";
@@ -45,7 +48,7 @@ import {
   calendarYearForDate,
   calendarYearLabelForPeriod,
   quarterRangeForDate,
-  sumApprovedSickDaysInRange,
+  sickDaysRequestedInRange,
   countRecentApprovedRequests,
   DEFAULT_ANNUAL_LEAVE_DAYS,
   DEFAULT_SICK_LEAVE_DAYS,
@@ -54,21 +57,45 @@ import {
   FREQUENT_LEAVE_REQUEST_COUNT,
   FREQUENT_LEAVE_WINDOW_DAYS,
 } from "@/lib/leavePolicy";
-import type { LeaveRequest, LeaveRequestMessage, LeaveType, LeaveSummary, PublicUser, LeaveBalance } from "@/lib/types";
+import type {
+  LeaveRequest,
+  LeaveRequestMessage,
+  LeaveType,
+  LeaveSummary,
+  PublicUser,
+  LeaveBalance,
+} from "@/lib/types";
+import type { CompOffSummaryRow } from "@/lib/data";
 
 // Abeer, 2026-11-26: "remove the casual from the dropdown", then
 // 2026-11-27: "remove the other option from the dropdown" — casual and
 // other both stay valid historical/db leave_types (existing rows,
 // LeaveCalendar colors) but neither is offered on the New Request form
-// anymore.
+// anymore. Abeer, 2026-11-29: "this first request will be for [banking a
+// worked holiday/Saturday]... similarly another req would be like
+// special vacation leave [using a banked day]" — two more types added to
+// the picker; like every other type here, can be full or half day via
+// the same toggle.
 const LEAVE_TYPE_OPTIONS: { value: LeaveType; label: string }[] = [
   { value: "annual", label: "Annual" },
   { value: "sick", label: "Sick" },
   { value: "unpaid", label: "Unpaid" },
+  { value: "special_vacation_banking", label: "Special Vacation Banking" },
+  { value: "special_vacation", label: "Special Vacation" },
 ];
-const LEAVE_TYPE_LABEL: Record<string, string> = Object.fromEntries(
-  LEAVE_TYPE_OPTIONS.map((o) => [o.value, o.label])
-);
+// Covers every LeaveType, not just the ones offered on the form, so old
+// historical "casual"/"other" rows still render a real word instead of
+// whatever raw string happens to be in the New Request picker's own map.
+const LEAVE_TYPE_LABEL: Record<string, string> = {
+  annual: "Annual",
+  sick: "Sick",
+  unpaid: "Unpaid",
+  casual: "Casual",
+  other: "Other",
+  special_vacation_banking: "Special Vacation Banking",
+  special_vacation: "Special Vacation",
+  statutory_holiday: "Statutory Holiday",
+};
 
 /** Local (not UTC) yyyy-MM-dd — used to stop the date pickers at "today"
  * in the user's own timezone, not wherever the server/UTC clock sits. */
@@ -224,6 +251,31 @@ function statusBadge(status: LeaveRequest["status"]) {
   );
 }
 
+// Abeer, 2026-11-29: "it will show proper data for this special vacation
+// and banking like emp name | ... dates" — one row per employee, dates
+// rendered as wrapping chips rather than a literal dynamic-column grid,
+// so any number of dates per employee renders cleanly in a plain table.
+function DateChipList({ dates }: { dates: { date: string; status: LeaveRequest["status"] }[] }) {
+  if (dates.length === 0) return <span className="text-muted text-xs">—</span>;
+  return (
+    <div className="flex flex-wrap gap-1 max-w-xs">
+      {dates.map((d, i) => (
+        <span
+          key={`${d.date}-${i}`}
+          title={d.status === "pending" ? "Pending approval" : "Approved"}
+          className={`text-[11px] font-medium px-2 py-0.5 rounded-full border whitespace-nowrap ${
+            d.status === "approved"
+              ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+              : "bg-amber-50 text-amber-700 border-amber-200"
+          }`}
+        >
+          {formatDate(d.date)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 // Abeer, 2026-11-27: "hard code a half day or full day leave for any
 // employee for the ones formal request is not received" — these entries
 // are pre-approved at creation, so the plain "approved" badge alone would
@@ -243,11 +295,24 @@ function requestBadges(r: LeaveRequest) {
   );
 }
 
-function SubmitButton() {
+// Abeer, 2026-11-29: "it should not allow to submit for request as well
+// make it like it should grey out submit button first they need to
+// upload the medical certificate then only the submit button appears
+// there" — blocked is true whenever the viewer has crossed the quarterly
+// sick-day threshold with no (fresh) certificate on file; the button
+// greys out and explains why, for ANY new request (not just a sick one),
+// until a certificate is uploaded.
+function SubmitButton({ blocked }: { blocked: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className="btn-primary inline-flex items-center justify-center gap-2 py-2.5">
-      <FaPaperPlane className="h-3.5 w-3.5" /> {pending ? "Submitting…" : "Submit Request"}
+    <button
+      type="submit"
+      disabled={pending || blocked}
+      title={blocked ? "Upload a medical certificate above before submitting a new request." : undefined}
+      className="btn-primary inline-flex items-center justify-center gap-2 py-2.5"
+    >
+      <FaPaperPlane className="h-3.5 w-3.5" />
+      {pending ? "Submitting…" : blocked ? "Upload medical certificate first" : "Submit Request"}
     </button>
   );
 }
@@ -269,6 +334,8 @@ export default function LeaveClient({
   leaveBalances,
   medicalCertStatusByEmployee,
   myCertOnFile,
+  canViewCompOffs,
+  compOffSummary,
 }: {
   myRequests: LeaveRequest[];
   allRequests: LeaveRequest[];
@@ -280,6 +347,12 @@ export default function LeaveClient({
   leaveBalances: Record<string, LeaveBalance>;
   medicalCertStatusByEmployee: Record<string, boolean>;
   myCertOnFile: boolean;
+  // Abeer, 2026-11-29: "inside the leave portal for superadmins and
+  // accountant there will be a new table for this comp offs" — this one
+  // table's visibility extends to Accountant too, unlike every other
+  // org-wide section here which stays canDecide (Super-Admin-only).
+  canViewCompOffs: boolean;
+  compOffSummary: CompOffSummaryRow[];
 }) {
   const router = useRouter();
   const initialState: LeaveRequestState = {};
@@ -365,10 +438,70 @@ export default function LeaveClient({
       const result = await addLeaveForEmployeeAction(addLeaveEmployeeId, {}, formData);
       if (result.success) {
         toast.success("Leave added.");
+        if (result.warning) toast.error(result.warning);
         setAddLeaveOpen(false);
         router.refresh();
       } else {
         toast.error(result.error ?? "Could not add leave.");
+      }
+    });
+  }
+
+  // Abeer, 2026-11-29: "add an option for leaves like if they select 26
+  // january and then option to select the emp from the list give an
+  // option for select all at the top so that when selected all of them
+  // employee will get that particular dates statutory holiday marked as
+  // 7.75" — one date, any number of employees at once (the inverse of
+  // "Add Leave for Employee" above, which is one employee/many dates).
+  const [statHolidayOpen, setStatHolidayOpen] = useState(false);
+  const [statHolidayDate, setStatHolidayDate] = useState("");
+  const [statHolidayHalf, setStatHolidayHalf] = useState(false);
+  const [statHolidayComment, setStatHolidayComment] = useState("");
+  const [statHolidaySelectedIds, setStatHolidaySelectedIds] = useState<Set<string>>(new Set());
+  const [statHolidayPending, startStatHolidayTransition] = useTransition();
+
+  function openStatHolidayModal() {
+    setStatHolidayDate("");
+    setStatHolidayHalf(false);
+    setStatHolidayComment("");
+    setStatHolidaySelectedIds(new Set());
+    setStatHolidayOpen(true);
+  }
+  function toggleStatHolidayEmployee(id: string) {
+    setStatHolidaySelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function toggleStatHolidaySelectAll() {
+    setStatHolidaySelectedIds((prev) =>
+      prev.size === allUsers.length ? new Set() : new Set(allUsers.map((u) => u.id))
+    );
+  }
+  function submitStatHoliday() {
+    if (!statHolidayDate) {
+      toast.error("Pick a date.");
+      return;
+    }
+    if (statHolidaySelectedIds.size === 0) {
+      toast.error("Select at least one employee.");
+      return;
+    }
+    startStatHolidayTransition(async () => {
+      const result = await addStatutoryHolidayForEmployeesAction(
+        [...statHolidaySelectedIds],
+        statHolidayDate,
+        statHolidayHalf,
+        statHolidayComment
+      );
+      if (result.success) {
+        toast.success(result.message);
+        setStatHolidayOpen(false);
+        router.refresh();
+      } else {
+        toast.error(result.message);
       }
     });
   }
@@ -427,7 +560,7 @@ export default function LeaveClient({
       { sickDaysThisQuarter: number; needsMedicalCert: boolean; recentRequestCount: number; isFrequent: boolean; carryForwardExcess: number }
     > = {};
     for (const u of allUsers) {
-      const sickDaysThisQuarter = sumApprovedSickDaysInRange(allRequests, u.id, quarter.start, quarter.end);
+      const sickDaysThisQuarter = sickDaysRequestedInRange(allRequests, u.id, quarter.start, quarter.end);
       const recentRequestCount = countRecentApprovedRequests(allRequests, u.id);
       const usage = usageByEmployee[u.id] ?? { annualUsed: 0, sickUsed: 0 };
       const bal = leaveBalances[u.id];
@@ -453,7 +586,7 @@ export default function LeaveClient({
   const myWarnings = useMemo(() => {
     if (!mySummary) return null;
     const quarter = quarterRangeForDate();
-    const sickDaysThisQuarter = sumApprovedSickDaysInRange(myRequests, viewerId, quarter.start, quarter.end);
+    const sickDaysThisQuarter = sickDaysRequestedInRange(myRequests, viewerId, quarter.start, quarter.end);
     const recentRequestCount = countRecentApprovedRequests(myRequests, viewerId);
     const annualRemaining = Math.max(mySummary.annual_total - mySummary.annual_used, 0);
     return {
@@ -521,12 +654,25 @@ export default function LeaveClient({
     typeSummary[plan.leaveType] = (typeSummary[plan.leaveType] ?? 0) + amount;
   }
 
+  // Abeer, 2026-11-29: "again i requested 8 sick leaves together, the
+  // submit button was still there... as soon as its greater 3 then ask
+  // for the upload feature" — myWarnings.sickDaysThisQuarter only ever
+  // counts already-APPROVED sick days, so a brand-new, first-ever batch
+  // of 8 sick days in the form being filled right now didn't trip it yet.
+  // This adds in whatever the day-by-day picker currently has selected as
+  // "sick," live, before the request is even submitted.
+  const projectedSickDaysThisQuarter = (myWarnings?.sickDaysThisQuarter ?? 0) + (typeSummary.sick ?? 0);
+  const certGateBlocksSubmit = projectedSickDaysThisQuarter >= MEDICAL_CERT_SICK_DAY_THRESHOLD && !myCertOnFile;
+
   useEffect(() => {
     if (state === lastState.current) return;
     lastState.current = state;
     if (state?.error) toast.error(state.error);
     else if (state?.success) {
       toast.success("Leave request submitted.");
+      // Abeer, 2026-11-29: "it will show one warning that leaves are over
+      // somewhat" — shown alongside the success toast, not instead of it.
+      if (state.warning) toast.error(state.warning);
       formRef.current?.reset();
       setStartDate("");
       setEndDate("");
@@ -534,6 +680,30 @@ export default function LeaveClient({
       router.refresh();
     }
   }, [state, router]);
+
+  const [deletingRequestId, setDeletingRequestId] = useState<string | null>(null);
+  // Abeer, 2026-11-29: "give an option to delete that leave data as well
+  // from the superadmin view... its still showing the leave there as
+  // 7.75 hours... i want it to be clear... so that its clean when
+  // needed" — deleteLeaveRequestAction also clears whatever hours this
+  // request filled in and reopens the day if it had been auto-submitted,
+  // so this is a real cleanup, not just hiding the request.
+  async function deleteRequest(r: LeaveRequest) {
+    const range = r.start_date === r.end_date ? formatDate(r.start_date) : `${formatDate(r.start_date)} – ${formatDate(r.end_date)}`;
+    const confirmed = await confirmToast(
+      `Delete this ${LEAVE_TYPE_LABEL[r.leave_type] ?? r.leave_type} request (${range}) for ${r.employee_name ?? "this employee"}? This also clears any hours it filled in on the timesheet and reopens that day if it was auto-submitted.`,
+      { confirmLabel: "Delete" }
+    );
+    if (!confirmed) return;
+    setDeletingRequestId(r.id);
+    startTransition(async () => {
+      const result = await deleteLeaveRequestAction(r.id);
+      setDeletingRequestId(null);
+      if (result.success) toast.success(result.message);
+      else toast.error(result.message);
+      router.refresh();
+    });
+  }
 
   function openDecision(r: LeaveRequest, decision: "approved" | "rejected") {
     setDecisionNote("");
@@ -705,7 +875,7 @@ export default function LeaveClient({
               LEAVE_TYPE_OPTIONS above); mySummary.other_used can still be
               nonzero from old historical rows, it just isn't surfaced
               here. */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <MetricCard
               icon={<FaUmbrellaBeach />}
               label="Annual / Earned"
@@ -721,6 +891,18 @@ export default function LeaveClient({
               accent="bg-rose-500"
             />
             <MetricCard icon={<FaMoneyBillWave />} label="Unpaid" used={mySummary.unpaid_used} accent="bg-gray-500" />
+            <MetricCard
+              icon={<FaExchangeAlt />}
+              label="Special Vacation Banked"
+              used={mySummary.special_vacation_banked}
+              accent="bg-amber-500"
+            />
+            <MetricCard
+              icon={<FaExchangeAlt />}
+              label="Special Vacation Used"
+              used={mySummary.special_vacation_used}
+              accent="bg-indigo-500"
+            />
           </div>
           {/* Abeer, 2026-11-27: "Instead of financial year - we should
               call it calendar year 2026 or date range based on whats
@@ -740,24 +922,56 @@ export default function LeaveClient({
               forward.
             </p>
           )}
-          {myWarnings && myWarnings.needsMedicalCert && (
+          {/* Abeer, 2026-11-29: "its not showing there instead showing we
+              have on file... not like we have on file everytime this rule
+              comes there" — myCertOnFile is no longer just "was ANY
+              certificate ever uploaded this quarter" (which stayed true
+              forever after one upload, even once a later, uncovered batch
+              of sick leave pushed the employee over the threshold again) —
+              see latestSickRequestCreatedAt/
+              medicalCertSatisfiesCurrentSickLeave in leavePolicy.ts: it now
+              has to postdate the most recent sick request (pending or
+              approved), so a
+              fresh batch of sick days always needs its own fresh upload. */}
+          {/* Abeer, 2026-11-29: "again i requested 8 sick leaves
+              together, the submit button was still there... as soon as
+              its greater 3 then ask for the upload feature" — this now
+              shows (and the Submit button below blocks) based on
+              projectedSickDaysThisQuarter, which includes whatever the
+              day-by-day picker currently has selected as sick, not just
+              already-approved history — so a first-ever large sick batch
+              trips it immediately while still being filled in, before
+              it's even submitted. */}
+          {(myWarnings?.needsMedicalCert || projectedSickDaysThisQuarter >= MEDICAL_CERT_SICK_DAY_THRESHOLD) && (
             <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
               <p className="text-xs text-amber-800 flex items-center gap-1.5">
                 <FaFileMedical className="h-3 w-3 shrink-0" />
-                You&apos;ve taken {myWarnings.sickDaysThisQuarter} sick day
-                {myWarnings.sickDaysThisQuarter === 1 ? "" : "s"} this quarter.
-                {myCertOnFile
-                  ? " Your medical certificate is on file."
-                  : " Please upload a medical certificate."}
+                You&apos;ve taken {projectedSickDaysThisQuarter} sick day
+                {projectedSickDaysThisQuarter === 1 ? "" : "s"} this quarter.
+                {myCertOnFile ? " Medical certificate attached." : " Please upload a medical certificate."}
               </p>
-              {!myCertOnFile && <MedicalCertUploadForm onUploaded={() => router.refresh()} />}
+              {!myCertOnFile && (
+                <>
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    New leave requests are blocked until a certificate covering this is uploaded.
+                  </p>
+                  <MedicalCertUploadForm onUploaded={() => router.refresh()} />
+                </>
+              )}
             </div>
           )}
         </div>
       )}
 
       {canDecide && (
-        <div className="mb-4 flex justify-end">
+        <div className="mb-4 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            onClick={openStatHolidayModal}
+            className="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm"
+          >
+            <FaCalendarAlt className="h-3.5 w-3.5" /> Add Statutory Holiday
+          </button>
           <button
             type="button"
             onClick={openAddLeaveModal}
@@ -795,29 +1009,36 @@ export default function LeaveClient({
               <label className="text-sm text-muted mb-1 block">
                 Day-by-Day <span className="text-gray-400">(leave type + half/full, per date)</span>
               </label>
-              <div className="rounded-lg border border-gray-200 divide-y divide-gray-100 max-h-56 overflow-y-auto scrollbar-y-thin">
+              <div className="rounded-lg border border-gray-200 divide-y divide-gray-100 max-h-72 overflow-y-auto scrollbar-y-thin">
                 {rangeDates.map((d) => {
                   const plan = dayPlans[d] ?? { leaveType: "annual" as LeaveType, half: false };
                   return (
-                    <div key={d} className="flex items-center gap-2 px-3 py-2">
-                      <span className="text-xs text-muted w-[4.5rem] shrink-0">{formatDate(d)}</span>
+                    <div key={d} className="flex flex-col gap-1.5 px-3 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted">{formatDate(d)}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleDayHalf(d)}
+                          className={`shrink-0 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                            plan.half
+                              ? "border-amber-300 bg-amber-50 text-amber-700"
+                              : "border-gray-200 text-muted hover:bg-gray-50"
+                          }`}
+                        >
+                          {plan.half ? "½ day" : "Full day"}
+                        </button>
+                      </div>
+                      {/* Abeer, 2026-11-29: "show the full name there" — a
+                          full-width row gives this enough room to show
+                          "Special Vacation Banking" etc. without
+                          truncating it, instead of squeezing it in next to
+                          the date label and toggle on one line. */}
                       <Select
                         value={plan.leaveType}
                         onChange={(v) => setDayLeaveType(d, v as LeaveType)}
                         options={LEAVE_TYPE_OPTIONS}
-                        className="min-w-0 flex-1"
+                        className="w-full"
                       />
-                      <button
-                        type="button"
-                        onClick={() => toggleDayHalf(d)}
-                        className={`shrink-0 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
-                          plan.half
-                            ? "border-amber-300 bg-amber-50 text-amber-700"
-                            : "border-gray-200 text-muted hover:bg-gray-50"
-                        }`}
-                      >
-                        {plan.half ? "½ day" : "Full day"}
-                      </button>
                     </div>
                   );
                 })}
@@ -846,7 +1067,7 @@ export default function LeaveClient({
                 .join(" · ")}
             </p>
           )}
-          <SubmitButton />
+          <SubmitButton blocked={certGateBlocksSubmit} />
         </form>
 
         {/* Abeer, 2026-11-27: "taking the complete page for the leave msg
@@ -879,7 +1100,7 @@ export default function LeaveClient({
                       <div className="min-w-0 flex-1">
                         <p className="font-medium text-sm truncate">{r.employee_name}</p>
                         <p className="text-xs text-muted truncate">
-                          {formatDate(r.start_date)} – {formatDate(r.end_date)} · {r.leave_type}
+                          {formatDate(r.start_date)} – {formatDate(r.end_date)} · {LEAVE_TYPE_LABEL[r.leave_type] ?? r.leave_type}
                           {isHalfDay(r) ? " (half day)" : ""}
                           {r.reason ? ` · ${r.reason}` : ""}
                         </p>
@@ -929,9 +1150,17 @@ export default function LeaveClient({
                         <div className="min-w-0 flex-1">
                           <p className="font-medium text-sm truncate">{r.employee_name}</p>
                           <p className="text-xs text-muted truncate">
-                            {formatDate(r.start_date)} – {formatDate(r.end_date)} · {r.leave_type}
+                            {formatDate(r.start_date)} – {formatDate(r.end_date)} · {LEAVE_TYPE_LABEL[r.leave_type] ?? r.leave_type}
                             {isHalfDay(r) ? " (half day)" : ""}
                             {r.reason ? ` · ${r.reason}` : ""}
+                            {r.auto_converted_to_unpaid && (
+                              <span
+                                title="Automatically converted to Unpaid — the employee's balance for this period was exhausted."
+                                className="ml-1 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700"
+                              >
+                                <FaExchangeAlt className="h-2 w-2" /> auto → unpaid
+                              </span>
+                            )}
                           </p>
                           <button
                             type="button"
@@ -950,7 +1179,19 @@ export default function LeaveClient({
                           </button>
                           {expanded && renderTimeline(r)}
                         </div>
-                        {requestBadges(r)}
+                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+                          {requestBadges(r)}
+                          <button
+                            type="button"
+                            onClick={() => deleteRequest(r)}
+                            disabled={deletingRequestId === r.id}
+                            title="Delete this leave request and clear any hours it filled in"
+                            className="inline-flex items-center gap-1 text-[10px] font-medium text-red-600 hover:underline disabled:opacity-50"
+                          >
+                            <FaTrash className="h-2.5 w-2.5" />
+                            {deletingRequestId === r.id ? "Deleting…" : "Delete"}
+                          </button>
+                        </div>
                       </div>
                     );
                   })
@@ -975,10 +1216,18 @@ export default function LeaveClient({
                       <p className="font-medium text-sm truncate">
                         {formatDate(r.start_date)} – {formatDate(r.end_date)}
                       </p>
-                      <p className="text-xs text-muted truncate capitalize">
-                        {r.leave_type}
+                      <p className="text-xs text-muted truncate">
+                        {LEAVE_TYPE_LABEL[r.leave_type] ?? r.leave_type}
                         {isHalfDay(r) ? " (half day)" : ""}
                         {r.reason ? ` · ${r.reason}` : ""}
+                        {r.auto_converted_to_unpaid && (
+                          <span
+                            title="Your balance for this period was exhausted — applied as Unpaid instead."
+                            className="ml-1 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700"
+                          >
+                            <FaExchangeAlt className="h-2 w-2" /> auto → unpaid
+                          </span>
+                        )}
                       </p>
                       <button
                         type="button"
@@ -1115,6 +1364,134 @@ export default function LeaveClient({
         </div>
       )}
 
+      {/* Abeer, 2026-11-29: "inside the leave portal for superadmins and
+          accountant there will be a new table for this comp offs" — this
+          is the one section visible to Accountant too, not just Super
+          Admin (canViewCompOffs vs. canDecide everywhere else). */}
+      {canViewCompOffs && (
+        <div className="mt-6 glass !p-0 overflow-hidden flex flex-col">
+          <div className="px-5 py-4 border-b border-gray-100">
+            <h2 className="font-semibold flex items-center gap-2">
+              <FaExchangeAlt className="text-accent h-4 w-4" /> Comp-Offs (Special Vacation)
+            </h2>
+            <p className="text-xs text-muted mt-0.5">
+              Who&apos;s banked a worked holiday/Saturday, and who&apos;s used one as leave.{" "}
+              <span className="text-amber-700">Amber</span> = pending, <span className="text-emerald-700">green</span> = approved.
+            </p>
+          </div>
+          <div className="overflow-x-auto scrollbar-x-thin">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="px-4 py-2.5">Employee</th>
+                  <th className="px-4 py-2.5">Special Vacation Banked Dates</th>
+                  <th className="px-4 py-2.5">Special Vacation Used Dates</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {compOffSummary.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="px-4 py-8 text-center text-muted">
+                      No comp-off activity yet.
+                    </td>
+                  </tr>
+                ) : (
+                  compOffSummary.map((row) => (
+                    <tr key={row.employeeId}>
+                      <td className="px-4 py-2.5 font-medium whitespace-nowrap">{row.employeeName}</td>
+                      <td className="px-4 py-2.5">
+                        <DateChipList dates={row.bankedDates} />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <DateChipList dates={row.usedDates} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <Modal open={statHolidayOpen} onClose={() => setStatHolidayOpen(false)} title="Add Statutory Holiday">
+        <div className="flex flex-col gap-4">
+          <p className="text-xs text-muted -mt-1">
+            Declares a company holiday for one date across every employee you pick — saved already approved and
+            locked, labeled &quot;Added by Admin&quot;. Employees can&apos;t fill in Statutory Holiday hours
+            themselves; this is the only way that row ever gets a value.
+          </p>
+          <div>
+            <label className="text-sm text-muted mb-1 block">Date</label>
+            <DatePicker value={statHolidayDate} onChange={setStatHolidayDate} placeholder="Date" />
+          </div>
+          <div>
+            <label className="text-sm text-muted mb-1 block">Day Type</label>
+            <button
+              type="button"
+              onClick={() => setStatHolidayHalf((h) => !h)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                statHolidayHalf
+                  ? "border-amber-300 bg-amber-50 text-amber-700"
+                  : "border-gray-200 text-muted hover:bg-gray-50"
+              }`}
+            >
+              {statHolidayHalf ? "½ day" : "Full day"}
+            </button>
+            <p className="text-[11px] text-muted mt-1">
+              {statHolidayHalf
+                ? "Fills 4 hours, locked — the rest of the day stays open for each employee to log hours and submit themselves."
+                : "Fills 7.75 hours and locks + auto-submits the whole day for everyone selected — nothing left to fill in."}
+            </p>
+          </div>
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-sm text-muted">
+                Employees <span className="text-gray-400">({statHolidaySelectedIds.size} selected)</span>
+              </label>
+              <button type="button" onClick={toggleStatHolidaySelectAll} className="text-xs text-accent hover:underline">
+                {statHolidaySelectedIds.size === allUsers.length ? "Deselect all" : "Select all"}
+              </button>
+            </div>
+            <div className="rounded-lg border border-gray-200 divide-y divide-gray-100 max-h-56 overflow-y-auto scrollbar-y-thin">
+              {allUsers.map((u) => (
+                <label key={u.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-gray-50">
+                  <input
+                    type="checkbox"
+                    checked={statHolidaySelectedIds.has(u.id)}
+                    onChange={() => toggleStatHolidayEmployee(u.id)}
+                  />
+                  {u.name}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="text-sm text-muted mb-1 block">Comment</label>
+            <textarea
+              value={statHolidayComment}
+              onChange={(e) => setStatHolidayComment(e.target.value)}
+              rows={2}
+              placeholder="e.g. Republic Day"
+              className="glass-input w-full px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setStatHolidayOpen(false)} className="btn-ghost px-4 py-2 text-sm">
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={submitStatHoliday}
+              disabled={statHolidayPending}
+              className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm"
+            >
+              <FaCheck className="h-3.5 w-3.5" /> {statHolidayPending ? "Adding…" : "Add Statutory Holiday"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
       <Modal open={addLeaveOpen} onClose={() => setAddLeaveOpen(false)} title="Add Leave for Employee">
         <div className="flex flex-col gap-4">
           <p className="text-xs text-muted -mt-1">
@@ -1145,6 +1522,7 @@ export default function LeaveClient({
                     onChange={(v) => updateEntryRow(i, { leaveType: v as LeaveType })}
                     options={LEAVE_TYPE_OPTIONS}
                     className="w-28"
+                    compact
                   />
                   <button
                     type="button"

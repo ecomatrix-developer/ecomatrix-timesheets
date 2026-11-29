@@ -160,6 +160,36 @@ export function sumApprovedDaysInRange(
   return total;
 }
 
+// Abeer, 2026-11-29: "rename that timesheets category of vacation with
+// annual/earned leave so that its automatically linked when super admin
+// approves that... and same goes for sick leave" + "this first request
+// will be for [banking]... similarly another req would be like special
+// vacation leave" — the one shared map driving both approval paths
+// (decideLeaveRequestAction and addLeaveForEmployeeAction) in
+// leaveActions.ts, so an approved request of one of these four types
+// always lands on the same timesheet category with the same sign, no
+// matter which path approved it. casual/unpaid/other are deliberately
+// absent — there's no timesheet category for them to sync to.
+export const LEAVE_TYPE_TIMESHEET_CATEGORY: Record<string, { category: string; sign: 1 | -1 }> = {
+  annual: { category: "Annual/Earned Leave", sign: 1 },
+  sick: { category: "Sick Leave", sign: 1 },
+  special_vacation: { category: "Special Vacation", sign: 1 },
+  special_vacation_banking: { category: "Special Vacation Banking", sign: -1 },
+  // Abeer, 2026-11-29: bulk Super-Admin-declared holiday — same sync/
+  // lock/auto-submit pipeline as every other row above, just always
+  // added_by_admin (never requested by the employee).
+  statutory_holiday: { category: "Statutory holiday", sign: 1 },
+  // Abeer, 2026-11-29: "add one more category as in the timesheets of
+  // unpaid leaves" — "unpaid" was already a full LeaveType (requestable,
+  // admin-addable, and the overflow-conversion target when Sick/Annual
+  // runs out) with no timesheet row of its own until now; adding it here
+  // is the only change needed — every other path (createLeaveRequestAction,
+  // addLeaveForEmployeeAction, decideLeaveRequestAction's approve,
+  // syncTimesheetForApprovedLeave, the auto-submit-on-full-day rule) is
+  // already generic over this map's keys.
+  unpaid: { category: "Unpaid Leave", sign: 1 },
+};
+
 // Abeer, 2026-11-27: "medical certificate after 3 single sick days in a
 // quarter" and "only 5 earned leaves gets carried forwarded." Reuses the
 // existing Documents feature (supabase_patch_24's folders) rather than a
@@ -195,10 +225,50 @@ export function quarterRangeForDate(onDate: Date = new Date()): {
 }
 
 /**
+ * Abeer, 2026-11-29 (round 2): "even before i have no leaves somewhere
+ * its stale marked as medical leave taken... even if i took 3 days in
+ * quarter, if again i am requesting more sick leaves in that same
+ * quarter grey out that submit... and its should be a new so ask for the
+ * new one" — the first fix anchored "is this cert fresh enough" to the
+ * latest APPROVED sick request only, so a brand-new PENDING sick batch
+ * (not yet decided by a Super Admin) never moved that anchor forward —
+ * an old certificate uploaded for an earlier, already-approved batch
+ * stayed "satisfied" forever, no matter how many more sick days got
+ * requested afterward. The anchor now includes PENDING requests too
+ * (anything not rejected) — the moment a new sick request exists, any
+ * certificate uploaded before IT is automatically stale again, forcing a
+ * genuinely new upload every time, not just once per quarter.
+ */
+export function latestSickRequestCreatedAt(
+  requests: { employee_id: string; leave_type: string; status: string; start_date: string; created_at: string }[],
+  employeeId: string,
+  quarterStart: string
+): string | null {
+  let latest: string | null = null;
+  for (const r of requests) {
+    if (r.employee_id !== employeeId || r.status === "rejected" || r.leave_type !== "sick") continue;
+    if (r.start_date < quarterStart) continue;
+    if (!latest || r.created_at > latest) latest = r.created_at;
+  }
+  return latest;
+}
+
+/** True when a certificate is on file that actually covers the current sick-leave batch (see above). */
+export function medicalCertSatisfiesCurrentSickLeave(
+  latestSickRequestAt: string | null,
+  latestCertUploadedAt: string | null
+): boolean {
+  if (!latestSickRequestAt) return true; // no sick leave this quarter — nothing to satisfy
+  if (!latestCertUploadedAt) return false;
+  return latestCertUploadedAt >= latestSickRequestAt;
+}
+
+/**
  * Sum of APPROVED sick days for one employee whose start_date falls
  * inside [periodStart, periodEnd] — same shape as sumApprovedDaysInRange,
- * just pre-filtered to "sick" so call sites (the quarterly medical-cert
- * check) don't repeat the leave_type literal.
+ * just pre-filtered to "sick" so call sites (balance/usage math) don't
+ * repeat the leave_type literal. Used for actual balance accounting,
+ * where only a confirmed approval should count.
  */
 export function sumApprovedSickDaysInRange(
   requests: { employee_id: string; leave_type: string; status: string; start_date: string; days_count: number }[],
@@ -207,6 +277,30 @@ export function sumApprovedSickDaysInRange(
   periodEnd: string
 ): number {
   return sumApprovedDaysInRange(requests, employeeId, "sick", periodStart, periodEnd);
+}
+
+/**
+ * Sum of sick days REQUESTED (pending + approved, excluding only
+ * rejected) — deliberately NOT the same as sumApprovedSickDaysInRange
+ * above (that one is for balance accounting, where only a confirmed
+ * approval should count). The medical-cert threshold is a compliance
+ * check, not a balance one: a Super Admin should see "needs a
+ * certificate" the moment an employee has REQUESTED 3+ sick days this
+ * quarter, without waiting on approval lag.
+ */
+export function sickDaysRequestedInRange(
+  requests: { employee_id: string; leave_type: string; status: string; start_date: string; days_count: number }[],
+  employeeId: string,
+  periodStart: string,
+  periodEnd: string
+): number {
+  let total = 0;
+  for (const r of requests) {
+    if (r.employee_id !== employeeId || r.leave_type !== "sick" || r.status === "rejected") continue;
+    if (r.start_date < periodStart || r.start_date > periodEnd) continue;
+    total += r.days_count;
+  }
+  return total;
 }
 
 /**

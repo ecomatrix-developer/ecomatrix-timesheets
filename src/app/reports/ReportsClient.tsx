@@ -249,7 +249,7 @@ export default function ReportsClient({
                 {/* Vacation summaries are month-scoped; special vacation remains year-to-date. */}
                 {gridData.vacationSummary > 0 && (
                   <div className="glass p-4">
-                    <p className="text-xs text-muted">Vacation Summary</p>
+                    <p className="text-xs text-muted">Annual/Earned Leave Summary</p>
                     <p className="text-2xl font-semibold text-cyan-500">{gridData.vacationSummary.toFixed(2)}h</p>
                   </div>
                 )}

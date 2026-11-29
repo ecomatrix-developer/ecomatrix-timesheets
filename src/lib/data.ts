@@ -203,7 +203,16 @@ export async function getDocumentFolderById(id: string): Promise<DocumentFolder 
 // Deliberately NOT cached (same reasoning as getLeaveSummaryForEmployee:
 // read right after an upload, a stale "still missing" would be a
 // confusing, wrong-looking result).
-export async function getMedicalCertificateStatusByEmployee(quarterStart: string): Promise<Record<string, boolean>> {
+/**
+ * Abeer, 2026-11-29: "not like we have on file everytime this rule comes
+ * there" — returns each employee's LATEST Medical Certificate upload
+ * timestamp this quarter (not a boolean) so the caller can compare it
+ * against the most recent approved sick request's created_at
+ * (medicalCertSatisfiesCurrentSickLeave in leavePolicy.ts) — a stale cert
+ * from early in the quarter no longer silently satisfies a brand new,
+ * later batch of sick days.
+ */
+export async function getMedicalCertificateUploadedAtByEmployee(quarterStart: string): Promise<Record<string, string>> {
   const { data: folders, error: folderErr } = await supabaseAdmin
     .from("document_folders")
     .select("id, employee_id")
@@ -219,15 +228,16 @@ export async function getMedicalCertificateStatusByEmployee(quarterStart: string
 
   const { data: docs, error: docErr } = await supabaseAdmin
     .from("employee_documents")
-    .select("folder_id")
+    .select("folder_id, created_at")
     .in("folder_id", folderIds)
     .gte("created_at", `${quarterStart}T00:00:00Z`);
   if (docErr) throw docErr;
 
-  const result: Record<string, boolean> = {};
-  for (const d of (docs ?? []) as { folder_id: string }[]) {
+  const result: Record<string, string> = {};
+  for (const d of (docs ?? []) as { folder_id: string; created_at: string }[]) {
     const employeeId = employeeIdByFolder.get(d.folder_id);
-    if (employeeId) result[employeeId] = true;
+    if (!employeeId) continue;
+    if (!result[employeeId] || d.created_at > result[employeeId]) result[employeeId] = d.created_at;
   }
   return result;
 }
@@ -579,20 +589,87 @@ export async function getLeaveSummaryForEmployee(employeeId: string): Promise<Le
   // Tolerates supabase_patch_22 not having run yet (days_count column
   // missing) — falls back to zero usage rather than 500ing the whole
   // /leave page over a sub-feature that isn't set up yet.
-  if (error) return { ...base, annual_used: 0, sick_used: 0, unpaid_used: 0, other_used: 0 };
+  if (error) {
+    return {
+      ...base,
+      annual_used: 0,
+      sick_used: 0,
+      unpaid_used: 0,
+      other_used: 0,
+      special_vacation_banked: 0,
+      special_vacation_used: 0,
+    };
+  }
 
   let annual_used = 0;
   let sick_used = 0;
   let unpaid_used = 0;
   let other_used = 0;
+  // v3 (supabase_patch_27) — tracked separately, not folded into
+  // other_used, since neither is really "other" leave.
+  let special_vacation_banked = 0;
+  let special_vacation_used = 0;
   for (const row of (data ?? []) as { leave_type: LeaveRequest["leave_type"]; days_count: number }[]) {
     if (row.leave_type === "annual") annual_used += row.days_count;
     else if (row.leave_type === "sick") sick_used += row.days_count;
     else if (row.leave_type === "unpaid") unpaid_used += row.days_count;
+    else if (row.leave_type === "special_vacation_banking") special_vacation_banked += row.days_count;
+    else if (row.leave_type === "special_vacation") special_vacation_used += row.days_count;
+    else if (row.leave_type === "statutory_holiday") continue; // company-wide, not a personal balance — not counted anywhere
     else other_used += row.days_count; // casual + other
   }
 
-  return { ...base, annual_used, sick_used, unpaid_used, other_used };
+  return { ...base, annual_used, sick_used, unpaid_used, other_used, special_vacation_banked, special_vacation_used };
+}
+
+// Abeer, 2026-11-29: "there will be a new table for this comp offs where
+// it will show proper data for this special vacation and banking" —
+// Super Admin/Accountant visibility table. Groups every
+// special_vacation_banking/special_vacation request by employee; rejected
+// rows are excluded (never real), pending ones are kept (shown distinctly
+// in the UI) since the whole point is seeing what's in flight too. Not
+// cached, same reasoning as getLeaveSummaryForEmployee — must reflect a
+// just-approved/just-rejected decision immediately.
+export interface CompOffDateEntry {
+  date: string;
+  status: LeaveRequest["status"];
+}
+export interface CompOffSummaryRow {
+  employeeId: string;
+  employeeName: string;
+  bankedDates: CompOffDateEntry[];
+  usedDates: CompOffDateEntry[];
+}
+export async function getCompOffSummary(): Promise<CompOffSummaryRow[]> {
+  const { data, error } = await supabaseAdmin
+    .from("leave_requests")
+    .select("employee_id, leave_type, start_date, status, users!leave_requests_employee_id_fkey(name)")
+    .in("leave_type", ["special_vacation_banking", "special_vacation"])
+    .in("status", ["pending", "approved"])
+    .order("start_date", { ascending: true });
+  if (error) {
+    if ((error as { code?: string }).code === "PGRST205") return [];
+    throw error;
+  }
+
+  const byEmployee = new Map<string, CompOffSummaryRow>();
+  for (const row of (data ?? []) as unknown as {
+    employee_id: string;
+    leave_type: string;
+    start_date: string;
+    status: LeaveRequest["status"];
+    users: { name: string } | null;
+  }[]) {
+    let entry = byEmployee.get(row.employee_id);
+    if (!entry) {
+      entry = { employeeId: row.employee_id, employeeName: row.users?.name ?? "Unknown", bankedDates: [], usedDates: [] };
+      byEmployee.set(row.employee_id, entry);
+    }
+    const dateEntry: CompOffDateEntry = { date: row.start_date, status: row.status };
+    if (row.leave_type === "special_vacation_banking") entry.bankedDates.push(dateEntry);
+    else entry.usedDates.push(dateEntry);
+  }
+  return [...byEmployee.values()];
 }
 
 export async function getAllProjects(): Promise<Project[]> {

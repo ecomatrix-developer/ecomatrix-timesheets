@@ -111,10 +111,20 @@ export default async function ReportsPage({
     // separate queries for the exact same table/employee/date-range (just
     // different column lists) — now fetched once and reused for both the
     // project-totals aggregation below and the grid data further down.
+    //
+    // Abeer, 2026-11-29: "only those cells and all should be visible which
+    // are submitted by users... not like if they fill in hours just for
+    // placeholder it will be visible there" — Reports reads the exact same
+    // live timesheet_entries table the employee's own grid writes to on
+    // every keystroke, so an unsubmitted draft value used to show up here
+    // immediately, same as a submitted one. submittedDaysYear now covers
+    // the whole year (not just the selected month) so both the month-
+    // scoped grid/totals AND the year-scoped Special Vacation figures
+    // below can each be filtered down to genuinely submitted days only.
     const [
       { count: submissionsCount, error: subCountErr },
       { data: monthEntries, error: entriesErr },
-      { data: submittedDays, error: sdErr },
+      { data: submittedDaysYear, error: sdErr },
       { data: yearEntries, error: yearErr },
     ] = await Promise.all([
       submissionsBaseQuery(),
@@ -128,11 +138,11 @@ export default async function ReportsPage({
         .from("submitted_days")
         .select("entry_date, total_hours")
         .eq("employee_id", selectedEmployee.id)
-        .gte("entry_date", monthFirstDate)
-        .lte("entry_date", monthLastDate),
+        .gte("entry_date", yearStart)
+        .lte("entry_date", yearEnd),
       supabaseAdmin
         .from("timesheet_entries")
-        .select("category, hours")
+        .select("category, hours, entry_date")
         .eq("employee_id", selectedEmployee.id)
         .gte("entry_date", yearStart)
         .lte("entry_date", yearEnd)
@@ -142,7 +152,17 @@ export default async function ReportsPage({
     if (entriesErr) throw entriesErr;
     if (sdErr) throw sdErr;
     if (yearErr) throw yearErr;
-    const allEntries = monthEntries as TimesheetEntry[] | null;
+
+    const submittedDatesYear = new Set((submittedDaysYear ?? []).map((s) => s.entry_date));
+    const submittedDays = (submittedDaysYear ?? []).filter(
+      (s) => s.entry_date >= monthFirstDate && s.entry_date <= monthLastDate
+    );
+    // Only a day the employee has actually submitted (locked) counts as
+    // real, reportable hours — a value still sitting unsubmitted in the
+    // live grid is a draft, not a report-worthy fact yet.
+    const allEntries = ((monthEntries as TimesheetEntry[] | null) ?? []).filter((e) =>
+      submittedDatesYear.has(e.entry_date)
+    );
 
     submissionsTotal = submissionsCount ?? 0;
     submissionsTotalPages = Math.max(1, Math.ceil(submissionsTotal / PAGE_SIZE));
@@ -223,7 +243,7 @@ export default async function ReportsPage({
     const ptoSummary = computePtoTotal(byCategoryTotals);
     // Mirrors v1's /reports vacation_summary: month-scoped, same range as
     // PTO above (NOT the year-wide figure — that's special vacation only).
-    const vacationSummary = byCategoryTotals["Vacation"] ?? 0;
+    const vacationSummary = byCategoryTotals["Annual/Earned Leave"] ?? 0;
 
     let overtimeSummary = 0;
     for (const d of dateInfo) {
@@ -237,6 +257,7 @@ export default async function ReportsPage({
     let specialVacationYear = 0;
     let specialVacationBankedYear = 0;
     for (const e of yearEntries ?? []) {
+      if (!submittedDatesYear.has(e.entry_date)) continue;
       const hours = Number(e.hours ?? 0);
       if (e.category === "Special Vacation") specialVacationYear += hours;
       else if (e.category === "Special Vacation Banking") specialVacationBankedYear += hours;

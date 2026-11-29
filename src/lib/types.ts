@@ -71,7 +71,25 @@ export interface ContactSubmissionMessage {
 
 // Leave portal MVP (supabase_patch_10_leave_requests.sql) — request +
 // approve/reject only, no balance tracking yet.
-export type LeaveType = "sick" | "casual" | "annual" | "unpaid" | "other";
+// v3 (supabase_patch_27) — "special_vacation_banking" is an employee
+// banking a day they worked on a holiday/Saturday (fills the matching
+// timesheet date with -7.75/-4); "special_vacation" is using a
+// previously-banked day as leave (fills it with +7.75/+4). See
+// LEAVE_TYPE_TIMESHEET_CATEGORY in leavePolicy.ts.
+// v3 (supabase_patch_28) — "statutory_holiday" is Super-Admin-only: a
+// bulk, company-declared holiday for a chosen date + any number of
+// employees at once (see addStatutoryHolidayForEmployeesAction in
+// leaveActions.ts) — never requestable by an employee themselves, unlike
+// every other LeaveType here.
+export type LeaveType =
+  | "sick"
+  | "casual"
+  | "annual"
+  | "unpaid"
+  | "other"
+  | "special_vacation_banking"
+  | "special_vacation"
+  | "statutory_holiday";
 export type LeaveStatus = "pending" | "approved" | "rejected";
 // v3.0 (supabase_patch_22) — "half" only ever applies to a single-date
 // request (start_date === end_date), enforced both in createLeaveRequestAction
@@ -109,6 +127,12 @@ export interface LeaveRequest {
   // decided_at are the admin who added it), shown with an "Added by
   // Admin" badge wherever a normal request's status badge would go.
   added_by_admin?: boolean;
+  // v3 (supabase_patch_27) — true only when the system itself flipped this
+  // row's leave_type to "unpaid" because the employee's sick/annual
+  // balance for that period was already exhausted (see buildSegments'
+  // overflow pass in leaveActions.ts) — distinct from an employee
+  // deliberately choosing Unpaid on the form.
+  auto_converted_to_unpaid?: boolean;
   // Only present on rows returned by getAllLeaveRequests(), which joins in
   // the requester's name for the Admin/Super Admin approval list.
   employee_name?: string;
@@ -160,6 +184,11 @@ export interface LeaveSummary {
   sick_used: number;
   unpaid_used: number;
   other_used: number;
+  // v3 (supabase_patch_27) — comp-off days, tracked separately from
+  // other_used since they aren't really "other" leave and have no total/
+  // cap to compare against.
+  special_vacation_banked: number;
+  special_vacation_used: number;
 }
 
 export type ProjectType = "Energy Modelling" | "BIM and AutoCad";
@@ -242,6 +271,10 @@ export interface TimesheetEntry {
   comment: string | null;
   created_at: string;
   updated_at: string;
+  // v3 (supabase_patch_27) — set when this cell was auto-filled by an
+  // approved leave request (see syncTimesheetForApprovedLeave in
+  // leaveActions.ts); the employee can't edit it while this is set.
+  locked_by_leave_request_id?: string | null;
 }
 
 export interface SubmittedDay {

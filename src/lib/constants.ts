@@ -1,20 +1,58 @@
 // Timesheet category rows shown in employee, admin, and report grids.
 
+// Abeer, 2026-11-29: "rename that timesheets category of vacation with
+// annual/earned leave so that its automatically linked when super admin
+// approves that and same goes for sick leave... rename it with sick
+// leave" — renamed from "Vacation"/"Sicktime" so an approved annual/sick
+// leave_requests row (see LEAVE_TYPE_TIMESHEET_CATEGORY in leavePolicy.ts)
+// auto-fills and locks the row under a name that actually matches what
+// it now means. supabase_patch_27 migrates historical rows under the old
+// strings so they keep showing up here.
+// Abeer, 2026-11-29: "in the timesheets move all those which are greyed
+// out at bottom so that they are all together" — the freely-editable
+// categories come first, in their old relative order; every
+// SYSTEM_MANAGED_CATEGORIES row (below) is grouped at the end instead of
+// interleaved, since CATEGORIES_FOR_GRID's own order IS the grid's row
+// order (see categoryRows in TimesheetGrid.tsx).
 export const SPECIAL_CATEGORIES = [
-  "Statutory holiday",
-  "Vacation",
-  "Special Vacation",
-  "Sicktime",
   "Training / Research",
   "Overhead",
   "PTO",
   "PTO BANKING",
+  "Statutory holiday",
+  "Annual/Earned Leave",
+  "Special Vacation",
+  "Sick Leave",
   "Special Vacation Banking",
+  "Unpaid Leave",
 ] as const;
 
 export type SpecialCategory = (typeof SPECIAL_CATEGORIES)[number];
 
 export const CATEGORIES_FOR_GRID = [...SPECIAL_CATEGORIES];
+
+// Abeer, 2026-11-29: "users wont be able to add hours by themselves
+// instead when the leave is approved via superadmins then automatically
+// it will fill the hours... users cant add hours themselves there from
+// there grid", then later the same day: "add an option for leaves like
+// if they select 26 january... statutory holiday marked as 7.75... users
+// cant fill in these options of statutory holiday as well" — these 5 rows
+// are entirely system-managed: the ONLY way a value ever lands in them is
+// syncTimesheetForApprovedLeave (see leaveActions.ts), triggered by a
+// Super Admin approving the matching leave request (or adding one/a bulk
+// Statutory Holiday directly, which is pre-approved the same way). An
+// employee can never type into them directly anymore, not just on a date
+// an approved request already covers (that was the old, narrower
+// locked_by_leave_request_id-only lock) — enforced both client-side
+// (TimesheetGrid.tsx) and server-side (timesheetActions.ts).
+export const SYSTEM_MANAGED_CATEGORIES = [
+  "Statutory holiday",
+  "Annual/Earned Leave",
+  "Sick Leave",
+  "Special Vacation",
+  "Special Vacation Banking",
+  "Unpaid Leave",
+] as const;
 
 export const PROJECT_STATUSES = [
   "active",

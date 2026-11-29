@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { canSubmitDay, isWeekUnlocked, hasCommentMismatch } from "@/lib/timesheetMath";
 import { isWeekend, getPrecedingWeekdays } from "@/lib/dateUtils";
 import { isProjectSelectableBySession } from "@/lib/projectVisibility";
+import { SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
 import type { Project } from "@/lib/types";
 
 /**
@@ -51,6 +52,20 @@ export async function updateTimesheetCellAction(
 
   if (!target.projectId && !target.category) {
     return { success: false, error: "No project or category specified." };
+  }
+
+  // Abeer, 2026-11-29: "users cant add hours themselves there from there
+  // grid" — Annual/Earned Leave, Sick Leave, Special Vacation, and
+  // Special Vacation Banking are system-managed: the only way a value
+  // lands here is an approved leave request's auto-fill
+  // (syncTimesheetForApprovedLeave in leaveActions.ts). Enforced here too,
+  // not just by disabling the input client-side, since this action can be
+  // called directly.
+  if (target.category && (SYSTEM_MANAGED_CATEGORIES as readonly string[]).includes(target.category)) {
+    return {
+      success: false,
+      error: `${target.category} is filled automatically when a leave request is approved — submit a leave request instead of entering hours here.`,
+    };
   }
 
   // Check if the day is locked (submitted) before allowing an edit.
@@ -141,8 +156,17 @@ export async function submitDayAction(dateStr: string): Promise<SubmitDayResult>
     .eq("entry_date", dateStr);
   if (entriesError) return { success: false, error: entriesError.message };
 
+  // Abeer, 2026-11-29: "make sure these all metrics inside the timesheets
+  // are properly calculated and no errors in them" — Special Vacation
+  // Banking's whole point is a NEGATIVE bookkeeping offset (so a worked
+  // holiday/Saturday doesn't also pay out as overtime) for a comp-off
+  // day's worth of leave to be used later — it says nothing about whether
+  // TODAY's real work happened. Folding it into this sum could cancel out
+  // genuine project hours and wrongly block submitting a day that was
+  // actually fully worked (e.g. 7.75 project hours + -7.75 banking = 0,
+  // under the minimum) — excluded here the same way "Overtime Logged" is.
   const totalExcludingOvertimeLogged = (entries ?? [])
-    .filter((e) => e.category !== "Overtime Logged")
+    .filter((e) => e.category !== "Overtime Logged" && e.category !== "Special Vacation Banking")
     .reduce((sum, e) => sum + Number(e.hours ?? 0), 0);
 
   const check = canSubmitDay(dateStr, totalExcludingOvertimeLogged);
@@ -350,6 +374,13 @@ export async function updateRowCommentAction(
 /** Mirrors v1's /timesheet/delete_project_entries for the current user. */
 export async function deleteOwnProjectEntriesAction(target: CellTarget) {
   const session = await requireSession();
+  // Defense-in-depth — the UI never calls this with a category target (only
+  // ever { projectId, category: null }, removing a project row), but a
+  // direct call shouldn't be able to erase a system-managed category's
+  // auto-filled entries either.
+  if (target.category && (SYSTEM_MANAGED_CATEGORIES as readonly string[]).includes(target.category)) {
+    throw new Error(`${target.category} is filled automatically when a leave request is approved — it can't be deleted directly.`);
+  }
   let q = supabaseAdmin
     .from("timesheet_entries")
     .delete()

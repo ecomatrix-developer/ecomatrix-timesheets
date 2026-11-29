@@ -36,12 +36,18 @@ import { MONTH_NAMES } from "@/lib/dateUtils";
 import { toast, confirmToast } from "@/lib/toast";
 import SearchableProjectSelect from "@/components/SearchableProjectSelect";
 import CommentModal, { type CommentRow } from "@/components/CommentModal";
-import { PTO_SINGLE_DAY_CAP, STANDARD_DAILY_HOURS } from "@/lib/constants";
+import { PTO_SINGLE_DAY_CAP, STANDARD_DAILY_HOURS, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
 import { FaCommentAlt } from "react-icons/fa";
 
 export interface GridEntryValue {
   hours: number;
   comment: string;
+  // v3 (supabase_patch_27) — set when an approved leave request auto-filled
+  // this cell (see syncTimesheetForApprovedLeave in leaveActions.ts).
+  // Locks just this one category cell on this one date — independent of
+  // the whole-day submitted_days lock below — so project-hour rows on the
+  // same date stay editable.
+  lockedByLeaveRequestId?: string | null;
 }
 
 interface RowDef {
@@ -405,7 +411,7 @@ export default function TimesheetGrid({
   const ptoBankedHours = categoryHours["PTO BANKING"] ?? 0;
   const ptoSum = ptoHours + ptoBankedHours;
 
-  const vacationHours = categoryHours["Vacation"] ?? 0;
+  const vacationHours = categoryHours["Annual/Earned Leave"] ?? 0;
 
   // Prefer the server-supplied year-to-date totals (matches v1 exactly);
   // fall back to the month-scoped figure only when the caller didn't pass
@@ -760,7 +766,7 @@ export default function TimesheetGrid({
           </div>
           <div className="text-center py-1">
             <p className="text-2xl font-bold text-cyan-500">{vacationHours.toFixed(2)}h</p>
-            <p className="text-[11px] text-gray-500 mt-1">Total Vacation Used</p>
+            <p className="text-[11px] text-gray-500 mt-1">Total Annual/Earned Leave Used</p>
           </div>
         </div>
 
@@ -984,7 +990,20 @@ export default function TimesheetGrid({
                 </td>
                 {dateInfo.map((d) => {
                   const cellVal = localData[d.date]?.[row.key];
-                  const isLocked = locked.has(d.date) || readOnly || !weekUnlockedByDate[d.date];
+                  const leaveLocked = !!cellVal?.lockedByLeaveRequestId;
+                  // Abeer, 2026-11-29: "users cant add hours themselves
+                  // there from there grid" — Annual/Earned Leave, Sick
+                  // Leave, Special Vacation, and Special Vacation Banking
+                  // are now ALWAYS non-editable by the employee, every
+                  // date, whether or not an approved leave request
+                  // already covers that specific date — not just the one
+                  // cell leaveLocked covers. The only way a value ever
+                  // lands here is an approved leave request's auto-fill.
+                  const systemManaged =
+                    !!row.target.category &&
+                    (SYSTEM_MANAGED_CATEGORIES as readonly string[]).includes(row.target.category);
+                  const isLocked =
+                    locked.has(d.date) || readOnly || !weekUnlockedByDate[d.date] || leaveLocked || systemManaged;
                   const debounceKey = `${row.key}|${d.date}`;
                   const commentPresent = hasRequiredComment(cellVal?.comment);
                   const weekend = d.weekday >= 5;
@@ -999,10 +1018,19 @@ export default function TimesheetGrid({
                     <td
                       key={d.date}
                       className={`px-1 py-1 text-center ${
-                        weekend ? "bg-red-50" : isFullDay ? "bg-emerald-50" : ""
+                        leaveLocked
+                          ? "bg-indigo-50"
+                          : systemManaged
+                          ? "bg-gray-50"
+                          : weekend
+                          ? "bg-red-50"
+                          : isFullDay
+                          ? "bg-emerald-50"
+                          : ""
                       }`}
                     >
-                      <div className="flex items-center justify-center gap-0.5">
+                      <div className="flex flex-col items-center gap-0.5">
+                        <div className="flex items-center justify-center gap-0.5">
                         <input
                           key={`${debounceKey}|${commentSyncVersion[debounceKey] ?? 0}`}
                           type="number"
@@ -1011,7 +1039,11 @@ export default function TimesheetGrid({
                           disabled={isLocked}
                           defaultValue={cellVal?.hours ? cellVal.hours : ""}
                           title={
-                            cellMismatch
+                            leaveLocked
+                              ? `Locked — set automatically from an approved leave request.${cellVal?.comment ? ` ${cellVal.comment}` : ""}`
+                              : systemManaged
+                              ? `${row.label} is filled automatically when a leave request is approved — submit a leave request instead of entering hours here.`
+                              : cellMismatch
                               ? `Grid hours (${(cellVal?.hours ?? 0).toFixed(2)}) don't match the saved comment breakdown. Open the comment to fix it.`
                               : commentTooltip
                           }
@@ -1030,7 +1062,7 @@ export default function TimesheetGrid({
                             const problem = validateHoursInput(row.target, hours);
                             if (problem === "pto-cap") {
                               toast.error(
-                                `You cannot enter more than ${PTO_SINGLE_DAY_CAP.toFixed(2)} hours for PTO or PTO BANKING. Please break the remainder into sicktime or vacation.`
+                                `You cannot enter more than ${PTO_SINGLE_DAY_CAP.toFixed(2)} hours for PTO or PTO BANKING. Please break the remainder into Sick Leave or Annual/Earned Leave.`
                               );
                               input.value = cellVal?.hours ? String(cellVal.hours) : "";
                               return;
@@ -1085,6 +1117,24 @@ export default function TimesheetGrid({
                             <FaCommentAlt className="h-2 w-2" />
                           </button>
                         )}
+                      </div>
+                      {/* Abeer, 2026-11-29: "show the comments as well the
+                          ones which superadmins fills such as for
+                          statutory holidays as well as unpaid leaves so
+                          that it appears in the users timesheets" — these
+                          rows are locked/read-only anyway, so there's no
+                          editing UI competing for the space; showing the
+                          comment as plain visible text (not just behind
+                          the small icon's hover/click) is strictly better
+                          here. */}
+                      {systemManaged && commentPresent && (
+                        <p
+                          title={commentTooltip}
+                          className="w-14 truncate text-center text-[9px] leading-tight text-gray-500"
+                        >
+                          {commentTooltip}
+                        </p>
+                      )}
                       </div>
                     </td>
                   );
@@ -1168,7 +1218,15 @@ export default function TimesheetGrid({
         open={!!commentTarget}
         onClose={() => setCommentTarget(null)}
         isProject={!!commentTarget?.target.projectId}
-        readOnly={readOnly || (!!commentTarget && (locked.has(commentTarget.date) || !weekUnlockedByDate[commentTarget.date]))}
+        readOnly={
+          readOnly ||
+          (!!commentTarget &&
+            (locked.has(commentTarget.date) ||
+              !weekUnlockedByDate[commentTarget.date] ||
+              !!localData[commentTarget.date]?.[commentTarget.rowKey]?.lockedByLeaveRequestId ||
+              (!!commentTarget.target.category &&
+                (SYSTEM_MANAGED_CATEGORIES as readonly string[]).includes(commentTarget.target.category))))
+        }
         initialHours={
           commentTarget
             ? localData[commentTarget.date]?.[commentTarget.rowKey]?.hours ?? 0

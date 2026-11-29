@@ -64,9 +64,16 @@ export default async function AdminTimesheetViewPage({
   if (entErr) throw entErr;
   if (subErr) throw subErr;
 
+  // Abeer, 2026-11-29: "only those cells and all should be visible which
+  // are submitted by users" — same fix as /reports: this read the same
+  // live timesheet_entries table the employee's own grid writes to on
+  // every keystroke, with no gate on submission status at all, so an
+  // unsubmitted draft value showed up here identically to a submitted one.
+  const submittedDatesSet = new Set((submitted ?? []).map((s) => s.entry_date));
   const entriesByDate: Record<string, Record<string, GridEntryValue>> = {};
   const projectIdsWithEntries = new Set<string>();
   for (const e of (entries ?? []) as TimesheetEntry[]) {
+    if (!submittedDatesSet.has(e.entry_date)) continue;
     const rowKey = e.project_id ? `p:${e.project_id}` : `c:${e.category}`;
     entriesByDate[e.entry_date] ??= {};
     entriesByDate[e.entry_date][rowKey] = {
@@ -79,7 +86,7 @@ export default async function AdminTimesheetViewPage({
   const projectsWithEntries = ((allProjects ?? []) as Project[]).filter((p) =>
     projectIdsWithEntries.has(p.id)
   );
-  const submittedDates = (submitted ?? []).map((s) => s.entry_date);
+  const submittedDates = [...submittedDatesSet];
 
   return (
     <PageTransition>

@@ -14,6 +14,7 @@ import { getDateInfoBetween } from "@/lib/dateUtils";
 import { PAGE_SIZE } from "@/lib/constants";
 import { computeDailyOvertime, computeDailyRegular, computePtoTotal } from "@/lib/timesheetMath";
 import { isWhollyHalfDayRow } from "@/lib/leavePolicy";
+import { filterSelectableProjects } from "@/lib/projectVisibility";
 import type { Project } from "@/lib/types";
 
 /**
@@ -127,11 +128,28 @@ async function buildDashboardOverviewData(from: string, to: string) {
     supabaseAdmin.from("submitted_days").select("employee_id, entry_date").gte("entry_date", from).lte("entry_date", to),
     supabaseAdmin.from("projects").select("id, name, status, project_type"),
   ]);
-  const employees = users.filter((u) => u.role === "employee");
+  // Abeer, 2026-11-29: "include admins and superadmins there we need
+  // them" — compliance now tracks every account, not just the legacy
+  // non-admin-tier "employee" role bucket.
+  const employees = users;
   const userById = new Map(users.map((u) => [u.id, u]));
 
-  const { data: entries, error: entriesErr } = entriesRes;
+  const { data: rawEntries, error: entriesErr } = entriesRes;
   if (entriesErr) throw entriesErr;
+  const { data: submittedDocsForFilter, error: subErrForFilter } = submittedRes;
+  if (subErrForFilter) throw subErrForFilter;
+
+  // Abeer, 2026-11-29: "make sure all the superadmin and admin and other
+  // roles dashboards metrics are also calculated properly" — this read
+  // the same live timesheet_entries table an employee's own grid writes
+  // to on every keystroke, with no gate on submission status, so an
+  // unsubmitted draft value fed straight into the billable/non-billable
+  // trend, the overtime flags, and the top-projects list immediately —
+  // same bug already fixed for /reports and /admin/timesheet_view.
+  const submittedKeys = new Set(
+    (submittedDocsForFilter ?? []).map((s) => `${s.employee_id}|${s.entry_date}`)
+  );
+  const entries = (rawEntries ?? []).filter((e) => submittedKeys.has(`${e.employee_id}|${e.entry_date}`));
 
   const monthlyHours = dateBuckets.map((bucket) => {
     let billable = 0;
@@ -172,8 +190,7 @@ async function buildDashboardOverviewData(from: string, to: string) {
     .sort((a, b) => b.hours - a.hours)
     .slice(0, 8);
 
-  const { data: submittedDocs, error: subErr } = submittedRes;
-  if (subErr) throw subErr;
+  const submittedDocs = submittedDocsForFilter;
 
   const submittedByEmployee = new Map<string, Set<string>>();
   for (const s of submittedDocs ?? []) {
@@ -293,83 +310,55 @@ export default async function DashboardPage({
   const searchTerm = (resolvedSearchParams.search_term ?? "").trim();
   const page = Math.max(1, parseInt(resolvedSearchParams.page ?? "1", 10) || 1);
 
-  function applyFilters(query: ReturnType<typeof supabaseAdmin.from>) {
-    let q = query.select("*", { count: "exact" });
-    if (selectedStatuses.length > 0) {
-      q = q.in("status", selectedStatuses);
-    }
-    if (selectedTypes.length > 0) {
-      q = q.in("project_type", selectedTypes);
-    }
+  function matchesFilters(p: Project): boolean {
+    if (selectedStatuses.length > 0 && !selectedStatuses.includes(p.status)) return false;
+    if (selectedTypes.length > 0 && !selectedTypes.includes(p.project_type)) return false;
     if (searchTerm) {
-      const escaped = searchTerm.replace(/[%_]/g, "\\$&");
-      q = q.or(`client_name.ilike.%${escaped}%,name.ilike.%${escaped}%,project_number.ilike.%${escaped}%,project_type.ilike.%${escaped}%`);
+      const haystack = `${p.client_name} ${p.name} ${p.project_number ?? ""} ${p.project_type}`.toLowerCase();
+      if (!haystack.includes(searchTerm.toLowerCase())) return false;
     }
-    return q;
+    return true;
   }
 
-  // Everything below is independent (status counts, the filtered count, and
-  // the admin/employee overview widgets all read different data) — kick
-  // them all off together instead of waiting on each one before starting
-  // the next. Only `pageProjects` has a real dependency (it needs
-  // `filteredCount` to clamp the requested page), so it's awaited after.
-  const [
-    [
-      { count: activeCount, error: activeErr },
-      { count: completedCount, error: completedErr },
-      { count: reworkCount, error: reworkErr },
-      { count: archivedCount, error: archivedErr },
-      { count: totalCount, error: totalErr },
-      { count: filteredCount, error: countErr },
-    ],
-    overviewData,
-    employeeOverviewData,
-  ] = await Promise.all([
-    Promise.all([
-      supabaseAdmin.from("projects").select("*", { count: "exact", head: true }).eq("status", "active"),
-      supabaseAdmin.from("projects").select("*", { count: "exact", head: true }).eq("status", "completed"),
-      supabaseAdmin.from("projects").select("*", { count: "exact", head: true }).eq("status", "re-work"),
-      supabaseAdmin.from("projects").select("*", { count: "exact", head: true }).eq("status", "archived"),
-      supabaseAdmin.from("projects").select("*", { count: "exact", head: true }),
-      applyFilters(supabaseAdmin.from("projects")).order("name"),
-    ]),
+  // Abeer, 2026-11-29: "the roles such as BD and intern and consultant
+  // will have different projects and all at the time of creation so why
+  // to show all projects and data inside the dashboard for them" — the
+  // project stat cards and table below now only ever reflect what this
+  // session could actually select on the Timesheet page
+  // (isProjectSelectableBySession in lib/projectVisibility.ts): Admin and
+  // Super Admin still see every project (that check always returns true
+  // for them, so their dashboard is unchanged), Employee sees everything
+  // unless a project was explicitly narrowed away from "employee", and
+  // Intern/Consultant/Marketing & BD only see projects explicitly opted
+  // into their type. Switched from count-only queries to fetching every
+  // project once and filtering/paginating in memory, since
+  // visible_user_types can't be pushed down into a status/type/search
+  // SQL filter the same way a plain column can.
+  const [{ data: allProjectsRaw, error: allProjectsErr }, overviewData, employeeOverviewData] = await Promise.all([
+    supabaseAdmin.from("projects").select("*"),
     session.role === "admin" ? buildDashboardOverviewData(dateRange.from, dateRange.to) : Promise.resolve(null),
     session.role === "employee" ? buildEmployeeOverviewData(session.userId, dateRange.from, dateRange.to) : Promise.resolve(null),
   ]);
+  if (allProjectsErr) {
+    console.error("[dashboard] projects query failed:", allProjectsErr);
+    throw new Error(`Dashboard projects query failed: ${allProjectsErr.message}`);
+  }
+  const visibleProjects = filterSelectableProjects((allProjectsRaw ?? []) as Project[], session);
 
-  // Status counts are computed from a lightweight count-only query per
-  // status (not the paginated page's rows) so the stat cards always
-  // reflect the whole table, independent of which page is being viewed.
-  const statCountErr = activeErr || completedErr || reworkErr || archivedErr || totalErr;
-  if (statCountErr) {
-    console.error("[dashboard] status count queries failed:", statCountErr);
-    throw new Error(`Dashboard status count query failed: ${statCountErr.message}`);
-  }
-  if (countErr) {
-    console.error("[dashboard] filtered count query failed:", countErr);
-    throw new Error(`Dashboard count query failed: ${countErr.message}`);
-  }
   const counts = {
-    active: activeCount ?? 0,
-    completed: completedCount ?? 0,
-    "re-work": reworkCount ?? 0,
-    archived: archivedCount ?? 0,
+    active: visibleProjects.filter((p) => p.status === "active").length,
+    completed: visibleProjects.filter((p) => p.status === "completed").length,
+    "re-work": visibleProjects.filter((p) => p.status === "re-work").length,
+    archived: visibleProjects.filter((p) => p.status === "archived").length,
   };
-  const totalProjects = totalCount ?? 0;
+  const totalProjects = visibleProjects.length;
 
-  const totalFilteredProjects = filteredCount ?? 0;
+  const filteredProjects = visibleProjects.filter(matchesFilters).sort((a, b) => a.name.localeCompare(b.name));
+  const totalFilteredProjects = filteredProjects.length;
   const totalPages = Math.max(1, Math.ceil(totalFilteredProjects / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const from = (safePage - 1) * PAGE_SIZE;
-  const to = from + PAGE_SIZE - 1;
-
-  const { data: pageProjects, error: pageErr } = await applyFilters(supabaseAdmin.from("projects"))
-    .order("name")
-    .range(from, to);
-  if (pageErr) {
-    console.error("[dashboard] page query failed:", pageErr);
-    throw new Error(`Dashboard page query failed: ${pageErr.message}`);
-  }
+  const pageProjects = filteredProjects.slice(from, from + PAGE_SIZE);
 
   return (
     <PageTransition>

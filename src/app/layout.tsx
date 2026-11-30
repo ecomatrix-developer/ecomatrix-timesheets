@@ -7,6 +7,7 @@ import Sidebar from "@/components/Sidebar";
 import ToastProvider from "@/components/ToastProvider";
 import AIAssistantWidget from "@/components/AIAssistantWidget";
 import BackgroundGlow from "@/components/BackgroundGlow";
+import NumberInputWheelGuard from "@/components/NumberInputWheelGuard";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -57,6 +58,7 @@ export default async function RootLayout({
       <body className="antialiased font-sans bg-background text-foreground">
         <BackgroundGlow />
         <ToastProvider />
+        <NumberInputWheelGuard />
         {session ? <Sidebar session={session} notificationCounts={notificationCounts} /> : null}
         <main
           className={

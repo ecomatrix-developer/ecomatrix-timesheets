@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { requireSession, requireSuperAdminOrAccountant, canAccessEmployeeDocuments, unlockMyDocuments } from "@/lib/session";
+import { requireSession, requireSuperAdminOrAccountant, canAccessEmployeeDocuments, unlockMyDocuments, lockMyDocuments } from "@/lib/session";
 import { getDocumentById, getDocumentFolderById, getUserByUsername } from "@/lib/data";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { MEDICAL_CERT_FOLDER_NAME } from "@/lib/leavePolicy";
@@ -40,6 +40,18 @@ export async function verifyMyDocumentsPasswordAction(
 
   await unlockMyDocuments(session.userId);
   return { success: true };
+}
+
+/**
+ * Abeer, 2026-12-01: "as soon as you come out of the documents page lock
+ * that again, everytime user has to put password to go in" — called once
+ * by MyDocumentsClient right after it mounts with the real data, so the
+ * unlock is consumed immediately: leaving and coming back (or even just
+ * refreshing) always finds it locked again.
+ */
+export async function lockMyDocumentsAction(): Promise<void> {
+  await requireSession();
+  await lockMyDocuments();
 }
 
 export interface UploadDocumentState {

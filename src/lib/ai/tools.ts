@@ -8,9 +8,19 @@ import {
   getLeaveSummary,
   getSubmissionStatus,
   getOrgOverview,
+  getUserInfo,
 } from "./dataTools";
-import { searchKnowledgeBase } from "./knowledgeSearch";
 
+// Abeer, 2026-11-30: "no it does not have KB every answer would be from
+// database... real answers from the database and frontend values should
+// match" — dropped search_knowledge_base (semantic search over a
+// separately-maintained ai_knowledge_chunks table) from the active
+// toolset. Every answer this agent gives now has to come from a live,
+// parameterized read of the same tables the app's own pages render from
+// — nothing pre-written/static in the loop. (knowledgeSearch.ts/voyage.ts
+// and the ai_knowledge_chunks table are left in place, unused, rather
+// than dropped outright — reversible if that's ever wanted back.)
+//
 // The curated set of safe, parameterized queries Claude can call — never
 // arbitrary SQL. Each one maps to a specific, bounded Supabase read.
 export const AI_TOOLS: Anthropic.Tool[] = [
@@ -102,13 +112,16 @@ export const AI_TOOLS: Anthropic.Tool[] = [
     },
   },
   {
-    name: "search_knowledge_base",
+    name: "get_user_info",
     description:
-      "Semantic search over the app's FAQ/feature/policy knowledge base — use this for 'how does X work' or policy questions, not for live data lookups.",
+      "Look up one specific person's role/access level/user type/job title/email (pass 'person'), OR list every account filtered by access_level (super_admin/admin/user) and/or user_type (employee/intern/consultant/accountant/marketing_bd) when 'person' is omitted. Use this for 'who is an admin', 'what's X's role', 'list all accountants', etc — list_employees only covers non-admin accounts and has no role/access-level info at all.",
     input_schema: {
       type: "object",
-      properties: { query: { type: "string" } },
-      required: ["query"],
+      properties: {
+        person: { type: "string", description: "Name or username (fuzzy match). Omit to list/filter everyone instead." },
+        access_level: { type: "string", enum: ["super_admin", "admin", "user"] },
+        user_type: { type: "string", enum: ["employee", "intern", "consultant", "accountant", "marketing_bd"] },
+      },
     },
   },
 ];
@@ -129,8 +142,8 @@ export async function executeTool(name: string, input: Record<string, unknown>):
       return getSubmissionStatus(input as unknown as Parameters<typeof getSubmissionStatus>[0]);
     case "get_org_overview":
       return getOrgOverview(input);
-    case "search_knowledge_base":
-      return searchKnowledgeBase(String(input.query ?? ""));
+    case "get_user_info":
+      return getUserInfo(input);
     default:
       return { error: `Unknown tool: ${name}` };
   }

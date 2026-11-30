@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { EmployeeDocument, DocumentFolder } from "@/lib/types";
-import { getDocumentDownloadUrlAction } from "@/app/(actions)/documentActions";
+import { getDocumentDownloadUrlAction, lockMyDocumentsAction } from "@/app/(actions)/documentActions";
 import { triggerFileDownload } from "@/lib/downloadFile";
 import { toast } from "@/lib/toast";
 import { FaFileAlt, FaFolder, FaDownload, FaLock } from "react-icons/fa";
@@ -31,6 +31,39 @@ export default function MyDocumentsClient({
   folders: DocumentFolder[];
 }) {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  // Abeer, 2026-12-01: "its the same again" — the previous version locked
+  // straight from the effect's cleanup function. React itself calls that
+  // cleanup immediately after every mount in development (Strict Mode's
+  // intentional mount→cleanup→mount-again cycle, used to surface exactly
+  // this class of bug) — so in dev it was locking a view the user hadn't
+  // actually left at all, before they could see anything. Fast Refresh
+  // can trigger the same false remount.
+  //
+  // Fix: cleanup no longer locks immediately — it only SCHEDULES a lock
+  // a moment later, and the effect body cancels any still-pending one
+  // from a prior run. A real unmount (navigating elsewhere) has nothing
+  // left to cancel it, so the lock goes through after the delay; a
+  // same-tick Strict-Mode/Fast-Refresh remount cancels it before it ever
+  // fires. This is correct in both dev and the production build.
+  const pendingLockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (pendingLockTimer.current) {
+      clearTimeout(pendingLockTimer.current);
+      pendingLockTimer.current = null;
+    }
+
+    function handlePageHide() {
+      navigator.sendBeacon("/api/documents/lock-my-documents");
+    }
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      pendingLockTimer.current = setTimeout(() => {
+        lockMyDocumentsAction();
+      }, 300);
+    };
+  }, []);
 
   // Abeer, 2026-11-27: documents are now organized into folders (see
   // ManageDocumentsClient) — read-only here, just grouped the same way so

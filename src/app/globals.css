@@ -106,13 +106,18 @@
    not needed there" — the Timesheet grid's hour-entry cells are narrow
    (w-12) and already have their own +/- comment affordance next to them;
    the browser's native up/down spinner just ate width and looked
-   unfinished in a cell that small. */
-.no-spinner::-webkit-outer-spin-button,
-.no-spinner::-webkit-inner-spin-button {
+   unfinished in a cell that small.
+   Abeer, 2026-11-30: "remove... the +- hours counter if anywhere still
+   there" — widened from the opt-in `.no-spinner` class (which only 2 of
+   8 number-input spots in the app actually had) to every single
+   `type="number"` input, app-wide, so nowhere is missed and nothing new
+   needs to remember to add the class later. */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
-.no-spinner[type="number"] {
+input[type="number"] {
   -moz-appearance: textfield;
 }
 

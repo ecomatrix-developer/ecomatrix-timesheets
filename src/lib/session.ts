@@ -213,3 +213,15 @@ export async function isMyDocumentsUnlocked(userId: string): Promise<boolean> {
     return false;
   }
 }
+
+// Abeer, 2026-12-01: "as soon as you come out of the documents page lock
+// that again, everytime user has to put password to go in" — the unlock
+// is now single-use: MyDocumentsClient calls this once, right after it
+// actually mounts with the real document data, consuming the cookie
+// immediately. Leaving (or even just refreshing) the page always finds it
+// gone and asks again — the TTL above is only a backstop for the rare
+// case this explicit call doesn't fire.
+export async function lockMyDocuments(): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.delete(DOCS_UNLOCK_COOKIE);
+}

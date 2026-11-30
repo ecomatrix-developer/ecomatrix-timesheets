@@ -1,6 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { getAllProjects, getAllUsers } from "@/lib/data";
+import { getAllProjects, getAllUsers, getAllUsersWithRoles } from "@/lib/data";
 import { SPECIAL_CATEGORIES } from "@/lib/constants";
 import type { Project, PublicUser } from "@/lib/types";
 
@@ -140,6 +140,71 @@ export async function listEmployees() {
   return users.filter((u) => u.role === "employee").map((u) => ({ id: u.id, name: u.name, username: u.username }));
 }
 
+/**
+ * Abeer, 2026-11-30: "user query can be anything" — resolveEmployee above
+ * only searches role === "employee" (every non-admin account, regardless
+ * of user_type), so an Admin/Super Admin asking "what's Priya's access
+ * level" or "list all accountants" had no tool that could ever answer —
+ * the only user-lookup tool deliberately excluded admins and never
+ * surfaced access_level/user_type/job_title at all. This searches
+ * EVERY account.
+ */
+async function resolveAnyUser(query: string): Promise<Resolved<PublicUser>> {
+  const users = await getAllUsersWithRoles();
+  const q = normalize(query);
+  const exact = users.filter((u) => normalize(u.name) === q || normalize(u.username) === q);
+  if (exact.length === 1) return { ok: true, value: exact[0] };
+  const partial = users.filter((u) => normalize(u.name).includes(q) || normalize(u.username).includes(q));
+  if (partial.length === 1) return { ok: true, value: partial[0] };
+  if (partial.length > 1) {
+    return {
+      ok: false,
+      message: `Multiple people match "${query}": ${partial.map((u) => u.name).join(", ")}. Please be more specific.`,
+    };
+  }
+  return { ok: false, message: `No one found matching "${query}".` };
+}
+
+export interface UserInfoArgs {
+  person?: string;
+  access_level?: string;
+  user_type?: string;
+}
+
+export async function getUserInfo(args: UserInfoArgs) {
+  if (args.person) {
+    const resolved = await resolveAnyUser(args.person);
+    if (!resolved.ok) return { error: resolved.message };
+    const u = resolved.value;
+    return {
+      name: u.name,
+      username: u.username,
+      role: u.role,
+      access_level: u.access_level ?? null,
+      user_type: u.user_type ?? null,
+      job_title: u.job_title ?? null,
+      email: u.email ?? null,
+    };
+  }
+  const users = await getAllUsersWithRoles();
+  const filtered = users.filter((u) => {
+    if (args.access_level && u.access_level !== args.access_level) return false;
+    if (args.user_type && u.user_type !== args.user_type) return false;
+    return true;
+  });
+  return {
+    total_matches: filtered.length,
+    people: filtered.map((u) => ({
+      name: u.name,
+      username: u.username,
+      role: u.role,
+      access_level: u.access_level ?? null,
+      user_type: u.user_type ?? null,
+      job_title: u.job_title ?? null,
+    })),
+  };
+}
+
 export interface ListProjectsArgs {
   search?: string;
   status?: string;
@@ -165,7 +230,7 @@ export async function listProjects(args: ListProjectsArgs) {
       return false;
     return true;
   });
-  const items = filtered.slice(0, 50).map((p) => ({
+  const items = filtered.slice(0, 100).map((p) => ({
     id: p.id,
     project_number: p.project_number,
     name: p.name,
@@ -187,9 +252,21 @@ export async function getEmployeeHoursSummary(args: EmployeeHoursArgs) {
   if (!resolved.ok) return { error: resolved.message };
   const dateFrom = args.date_from ?? "2000-01-01";
   const dateTo = args.date_to ?? new Date().toISOString().slice(0, 10);
-  const [entries, projects] = await Promise.all([
+  const [entries, projects, submittedDays] = await Promise.all([
     fetchEntries({ employeeId: resolved.value.id, dateFrom, dateTo }),
     getAllProjects(),
+    // Abeer, 2026-11-30: "real answers from the database and frontend
+    // values should match" — the Reports page only ever shows a
+    // SUBMITTED (locked) day's hours, never an unsubmitted draft. Without
+    // this, a plain "total hours" answer here could be higher than what
+    // Reports shows for the same employee/range, which would look like
+    // the assistant got it wrong rather than correctly including drafts.
+    supabaseAdmin
+      .from("submitted_days")
+      .select("entry_date, total_hours")
+      .eq("employee_id", resolved.value.id)
+      .gte("entry_date", dateFrom)
+      .lte("entry_date", dateTo),
   ]);
   const projectById = new Map(projects.map((p) => [p.id, p]));
 
@@ -210,17 +287,22 @@ export async function getEmployeeHoursSummary(args: EmployeeHoursArgs) {
       if (e.category) byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + hours);
     }
   }
+  if (submittedDays.error) throw submittedDays.error;
+  const submittedHours = (submittedDays.data ?? []).reduce((sum, d) => sum + Number(d.total_hours ?? 0), 0);
+
   return {
     employee: resolved.value.name,
     date_from: dateFrom,
     date_to: dateTo,
     total_hours: round2(totalHours),
+    submitted_hours: round2(submittedHours),
+    draft_hours: round2(totalHours - submittedHours),
     billable_hours: round2(billable),
     non_billable_hours: round2(nonBillable),
     hours_by_project: [...byProject.entries()]
       .map(([name, hours]) => ({ name, hours: round2(hours) }))
       .sort((a, b) => b.hours - a.hours)
-      .slice(0, 15),
+      .slice(0, 30),
     hours_by_leave_category: [...byCategory.entries()]
       .map(([name, hours]) => ({ name, hours: round2(hours) }))
       .sort((a, b) => b.hours - a.hours),
@@ -383,10 +465,10 @@ export async function getOrgOverview(args: OrgOverviewArgs) {
     top_projects_by_hours: [...byProject.entries()]
       .map(([name, hours]) => ({ name, hours: round2(hours) }))
       .sort((a, b) => b.hours - a.hours)
-      .slice(0, 5),
+      .slice(0, 15),
     top_employees_by_hours: [...byEmployee.entries()]
       .map(([name, hours]) => ({ name, hours: round2(hours) }))
       .sort((a, b) => b.hours - a.hours)
-      .slice(0, 5),
+      .slice(0, 15),
   };
 }

@@ -1,13 +1,46 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import bcrypt from "bcryptjs";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { requireSession, requireSuperAdminOrAccountant, canAccessEmployeeDocuments } from "@/lib/session";
-import { getDocumentById, getDocumentFolderById } from "@/lib/data";
+import { requireSession, requireSuperAdminOrAccountant, canAccessEmployeeDocuments, unlockMyDocuments } from "@/lib/session";
+import { getDocumentById, getDocumentFolderById, getUserByUsername } from "@/lib/data";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { MEDICAL_CERT_FOLDER_NAME } from "@/lib/leavePolicy";
 
 const BUCKET = "employee-documents";
+
+/**
+ * Abeer, 2026-11-30: "it should ask for the user's login password" — the
+ * re-entry gate for /my_documents (see isMyDocumentsUnlocked in
+ * session.ts). Checks against the SAME password the person logs in with
+ * (bcrypt.compare against users.password_hash, exactly like loginAction),
+ * not a separate "documents password" — there's only ever one password per
+ * account. Wrong input here never reveals whether a username exists or
+ * anything else — it's always just "Incorrect password," on the user's own
+ * already-authenticated account.
+ */
+export async function verifyMyDocumentsPasswordAction(
+  password: string
+): Promise<{ success: boolean; error?: string }> {
+  const session = await requireSession();
+  if (!password) {
+    return { success: false, error: "Enter your password." };
+  }
+
+  const user = await getUserByUsername(session.username);
+  if (!user) {
+    return { success: false, error: "Could not verify your account. Please log in again." };
+  }
+
+  const valid = await bcrypt.compare(password, user.password_hash);
+  if (!valid) {
+    return { success: false, error: "Incorrect password." };
+  }
+
+  await unlockMyDocuments(session.userId);
+  return { success: true };
+}
 
 export interface UploadDocumentState {
   error?: string;

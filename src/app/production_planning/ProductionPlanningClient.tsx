@@ -263,7 +263,7 @@ export default function ProductionPlanningClient({
             </div>
             <div className="glass !p-0 overflow-hidden w-full">
               <div className="overflow-auto scrollbar-x-thin scrollbar-y-thin max-h-[calc(100vh-10rem)]">
-                <table className="w-full text-[11px] sm:text-xs">
+                <table className="pp-grid-table w-full text-[11px] sm:text-xs border-collapse">
                   <thead className="bg-[var(--background)] text-left text-[10px] uppercase tracking-wide text-muted sticky top-0 z-20">
                     <tr>
                       <th className="px-2 py-1 sticky left-0 bg-[var(--background)] z-30 min-w-[150px] sm:min-w-[200px]">

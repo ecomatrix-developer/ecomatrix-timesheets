@@ -40,6 +40,7 @@ export async function createSession(payload: SessionPayload): Promise<void> {
 export async function destroySession(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE);
+  cookieStore.delete(DOCS_UNLOCK_COOKIE);
 }
 
 export async function getSession(): Promise<SessionPayload | null> {
@@ -171,4 +172,44 @@ export async function requireSuperAdminOrAccountant(): Promise<SessionPayload> {
 // isSuperAdminOnly does for older pages.
 export function canAccessEmployeeDocuments(session: SessionPayload, employeeId: string): boolean {
   return session.userId === employeeId || isSuperAdminOrAccountant(session);
+}
+
+// --- My Documents re-entry password gate ---------------------------------
+// Abeer, 2026-11-30: "make the 'My documents' folder password protected...
+// it should ask for the user's login password" — a step-up check on top of
+// the normal session: being logged in is not enough, re-typing your own
+// login password unlocks it separately. Its own short-lived, SESSION_SECRET
+// -signed cookie, tied to this specific user id, on its own clock — leaving
+// the page and coming back later asks again, while normal use (reload, a
+// form save) inside that window doesn't nag every time.
+const DOCS_UNLOCK_COOKIE = "ts_docs_unlock";
+const DOCS_UNLOCK_DURATION_SECONDS = 15 * 60;
+
+export async function unlockMyDocuments(userId: string): Promise<void> {
+  const token = await new SignJWT({ userId, scope: "my_documents" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${DOCS_UNLOCK_DURATION_SECONDS}s`)
+    .sign(getSecretKey());
+
+  const cookieStore = await cookies();
+  cookieStore.set(DOCS_UNLOCK_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: DOCS_UNLOCK_DURATION_SECONDS,
+  });
+}
+
+export async function isMyDocumentsUnlocked(userId: string): Promise<boolean> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(DOCS_UNLOCK_COOKIE)?.value;
+  if (!token) return false;
+  try {
+    const { payload } = await jwtVerify(token, getSecretKey());
+    return payload.scope === "my_documents" && payload.userId === userId;
+  } catch {
+    return false;
+  }
 }

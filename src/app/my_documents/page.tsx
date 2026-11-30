@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/session";
+import { getSession, isMyDocumentsUnlocked } from "@/lib/session";
 import { getDocumentsForEmployee, getDocumentFoldersForEmployee } from "@/lib/data";
 import PageTransition from "@/components/PageTransition";
 import MyDocumentsClient from "./MyDocumentsClient";
+import MyDocumentsPasswordGate from "./MyDocumentsPasswordGate";
 import type { EmployeeDocument, DocumentFolder } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,18 @@ export const dynamic = "force-dynamic";
 export default async function MyDocumentsPage() {
   const session = await getSession();
   if (!session) redirect("/login");
+
+  // Abeer, 2026-11-30: "it should ask for the user's login password before
+  // letting it in" — re-entry gate on top of the normal session (see
+  // isMyDocumentsUnlocked in session.ts). Checked BEFORE fetching any
+  // document data, so nothing is sent to the browser while locked.
+  if (!(await isMyDocumentsUnlocked(session.userId))) {
+    return (
+      <PageTransition>
+        <MyDocumentsPasswordGate />
+      </PageTransition>
+    );
+  }
 
   // This page is reachable by every current user, not gated behind a
   // not-yet-granted role the way /manage_roles is — so unlike that page,

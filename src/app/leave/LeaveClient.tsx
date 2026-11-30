@@ -42,6 +42,7 @@ import {
   type LeaveRequestState,
 } from "@/app/(actions)/leaveActions";
 import { uploadMedicalCertificateAction, type UploadDocumentState } from "@/app/(actions)/documentActions";
+import { ALLOW_BACKFILLED_LEAVE_REQUEST_DATES } from "@/lib/constants";
 import {
   enumerateDateRange,
   isWhollyHalfDayRow,
@@ -990,11 +991,25 @@ export default function LeaveClient({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-sm text-muted mb-1 block">Start Date</label>
-              <DatePicker value={startDate} onChange={setStartDate} name="start_date" required placeholder="Start date" minDate={todayIso} />
+              <DatePicker
+                value={startDate}
+                onChange={setStartDate}
+                name="start_date"
+                required
+                placeholder="Start date"
+                minDate={ALLOW_BACKFILLED_LEAVE_REQUEST_DATES ? undefined : todayIso}
+              />
             </div>
             <div>
               <label className="text-sm text-muted mb-1 block">End Date</label>
-              <DatePicker value={endDate} onChange={setEndDate} name="end_date" required placeholder="End date" minDate={startDate || todayIso} />
+              <DatePicker
+                value={endDate}
+                onChange={setEndDate}
+                name="end_date"
+                required
+                placeholder="End date"
+                minDate={startDate || (ALLOW_BACKFILLED_LEAVE_REQUEST_DATES ? undefined : todayIso)}
+              />
             </div>
           </div>
           {/* Abeer, 2026-11-27: "along with the type add that sick annual

@@ -853,11 +853,11 @@ export default function TimesheetGrid({
       )}
 
       {/* 5. Main Timesheet Grid Table */}
-      <div className="glass overflow-x-auto scrollbar-x-thin rounded-xl">
+      <div className="glass overflow-x-auto overflow-y-auto scrollbar-x-thin scrollbar-y-thin rounded-xl max-h-[70vh]">
         <table className="text-xs border-collapse min-w-max">
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 bg-[#212529] text-white px-3 py-2 text-left min-w-[220px] border-b border-[color:var(--glass-border)]">
+              <th className="sticky left-0 top-0 z-30 bg-[#212529] text-white px-3 py-2 text-left min-w-[220px] border-b border-[color:var(--glass-border)]">
                 Project / Category
               </th>
               {dateInfo.map((d) => {
@@ -871,12 +871,12 @@ export default function TimesheetGrid({
                 return (
                   <th
                     key={d.date}
-                    className={`px-2 py-2 text-center border-b border-[color:var(--glass-border)] min-w-[64px] ${
+                    className={`sticky top-0 z-20 px-2 py-2 text-center border-b border-[color:var(--glass-border)] min-w-[64px] ${
                       weekend
                         ? "text-red-700 bg-red-50 dark:text-red-300 dark:bg-red-950/30"
                         : isFullDay
                         ? "text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/30"
-                        : "text-muted"
+                        : "text-muted bg-background"
                     }`}
                   >
                     <div>{d.dayName}</div>
@@ -920,11 +920,11 @@ export default function TimesheetGrid({
                   </th>
                 );
               })}
-              <th className="px-2 py-2 border-b border-[color:var(--glass-border)] bg-sky-50 dark:bg-sky-950/30 min-w-[70px]">Total</th>
+              <th className="sticky top-0 z-20 px-2 py-2 border-b border-[color:var(--glass-border)] bg-sky-50 dark:bg-sky-950/30 min-w-[70px]">Total</th>
               {!readOnly && (
                 <>
-                  <th className="px-2 py-2 border-b border-[color:var(--glass-border)] min-w-[60px]"></th>
-                  <th className="px-2 py-2 border-b border-[color:var(--glass-border)] min-w-[180px] text-left">
+                  <th className="sticky top-0 z-20 px-2 py-2 border-b border-[color:var(--glass-border)] bg-background min-w-[60px]"></th>
+                  <th className="sticky top-0 z-20 px-2 py-2 border-b border-[color:var(--glass-border)] bg-background min-w-[180px] text-left">
                     Comment
                   </th>
                 </>

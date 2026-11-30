@@ -24,7 +24,7 @@ import {
   sumApprovedSickDaysInRange,
   sickDaysRequestedInRange,
 } from "@/lib/leavePolicy";
-import { STANDARD_DAILY_HOURS } from "@/lib/constants";
+import { STANDARD_DAILY_HOURS, ALLOW_BACKFILLED_LEAVE_REQUEST_DATES } from "@/lib/constants";
 import type { LeaveType } from "@/lib/types";
 
 
@@ -358,8 +358,11 @@ export async function createLeaveRequestAction(
   // client-side (2026-11-26: "the start must always be loaded as today so
   // that no one selects ths day older") — India runs ahead of UTC, so a
   // UTC "today" here is never later than the submitter's own local today.
+  // Abeer, 2026-11-30: temporarily lifted so employees can backfill older
+  // dates while everyone catches the tool up — see
+  // ALLOW_BACKFILLED_LEAVE_REQUEST_DATES in constants.ts to revert.
   const todayIso = new Date().toISOString().slice(0, 10);
-  if (startDate < todayIso) {
+  if (!ALLOW_BACKFILLED_LEAVE_REQUEST_DATES && startDate < todayIso) {
     return { error: "Start date can't be in the past." };
   }
   if (endDate < startDate) {

@@ -100,6 +100,19 @@ export const STANDARD_DAILY_HOURS = 7.75;
 // the week of Nov 9, 2026 remains open; the gate starts for the following
 // week, after employees have had the week of Nov 9 to submit.
 export const WEEK_GATE_ROLLOUT_DATE = "2026-11-09";
+
+// Abeer, 2026-11-30: "we started this now and all users have note down
+// the old dates... to keep it easy just enable that for now later on we
+// will revert it back" — temporarily lets an employee's own leave request
+// (Annual/Earned Leave, Sick Leave, Unpaid Leave, Special Vacation,
+// Special Vacation Banking) pick a start/end date in the past, instead of
+// only today-or-later. Flip back to false to restore the old floor —
+// single switch, checked in both LeaveClient.tsx (DatePicker minDate) and
+// createLeaveRequestAction (leaveActions.ts) so client and server stay in
+// sync. Approving/syncing an approved request into the timesheet
+// (syncTimesheetForApprovedLeave) is unaffected either way — a backfilled
+// day still locks/auto-submits exactly like any other approved leave day.
+export const ALLOW_BACKFILLED_LEAVE_REQUEST_DATES = true;
 // Standard 5-day week (informational; weekly submission is a legacy/unused
 // flow in v1 but kept here for parity).
 export const STANDARD_WEEKLY_HOURS = 38.75;

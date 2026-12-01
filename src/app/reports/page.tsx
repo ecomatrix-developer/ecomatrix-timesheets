@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getAllUsers, getAllProjects, toProjectMap } from "@/lib/data";
 import { getDateInfoForMonth, todayYearMonth } from "@/lib/dateUtils";
 import { computeDailyOvertime, computePtoTotal, mergeGridEntryCell } from "@/lib/timesheetMath";
-import { categoryDisplayLabel, PAGE_SIZE } from "@/lib/constants";
+import { categoryDisplayLabel, PAGE_SIZE, SPECIAL_VACATION_BANKING_CATEGORY } from "@/lib/constants";
 import type { Project, TimesheetEntry } from "@/lib/types";
 import PageTransition from "@/components/PageTransition";
 import ReportsClient from "./ReportsClient";
@@ -243,9 +243,16 @@ export default async function ReportsPage({
     // PTO above (NOT the year-wide figure — that's special vacation only).
     const vacationSummary = byCategoryTotals["Annual/Earned Leave"] ?? 0;
 
+    // Abeer, 2026-12-02: Special Vacation Banking's own cell keeps its
+    // real -4/-7.75 value in entriesByDate, but it's excluded from the
+    // day total here — netting it in would cancel out genuine project
+    // hours logged the same day and wrongly zero out real overtime.
+    const bankingRowKey = `c:${SPECIAL_VACATION_BANKING_CATEGORY}`;
     let overtimeSummary = 0;
     for (const d of dateInfo) {
-      const dayTotal = Object.values(entriesByDate[d.date] ?? {}).reduce((s, v) => s + v.hours, 0);
+      const dayTotal = Object.entries(entriesByDate[d.date] ?? {})
+        .filter(([key]) => key !== bankingRowKey)
+        .reduce((s, [, v]) => s + v.hours, 0);
       overtimeSummary += computeDailyOvertime(d.date, dayTotal);
     }
 

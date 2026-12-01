@@ -115,10 +115,35 @@ export function isWeekUnlocked(
   return priorWeekdays.every((d) => submittedDates.has(d));
 }
 
+/**
+ * Abeer, 2026-12-02: "wherever this special vacation banking is approved
+ * and the hours are locked by super admin, so all the hours which they
+ * fill above must be at least four or greater than four ... same goes
+ * with ... full day leave at -7.75 ... fix this for weekends ... only if
+ * in special vacation cases." When a day has a locked Special Vacation
+ * Banking entry (half-day -4 or full-day -7.75, passed in as the
+ * POSITIVE `bankingHours`), the real floor for that day is the banked
+ * amount itself — not the flat weekday 7.75, and not weekend's normal
+ * "no minimum" exemption either, since the whole point of banking is that
+ * the employee genuinely worked at least that much for it to be banked.
+ * `totalHoursExcludingOvertimeLogged` must already exclude the banking
+ * entry itself (see timesheetActions.ts/TimesheetGrid.tsx), or it would
+ * cancel out the very hours being checked against it.
+ */
 export function canSubmitDay(
   dateStr: string,
-  totalHoursExcludingOvertimeLogged: number
+  totalHoursExcludingOvertimeLogged: number,
+  bankingHours = 0
 ): { ok: boolean; reason?: string } {
+  if (bankingHours > 0) {
+    if (totalHoursExcludingOvertimeLogged < bankingHours) {
+      return {
+        ok: false,
+        reason: `At least ${bankingHours} hours must be logged to cover the banked Special Vacation Work Day before this day can be submitted. Current total: ${totalHoursExcludingOvertimeLogged}`,
+      };
+    }
+    return { ok: true };
+  }
   if (isWeekend(dateStr)) {
     return { ok: true };
   }

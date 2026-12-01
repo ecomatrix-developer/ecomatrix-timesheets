@@ -3,7 +3,7 @@ import { supabaseAdmin } from "./supabaseAdmin";
 import { getAllProjects, toProjectMap } from "./data";
 import { getDateInfoForMonth, MONTH_NAMES } from "./dateUtils";
 import { computeDailyOvertime, computePtoTotal, mergeGridEntryCell } from "./timesheetMath";
-import { categoryDisplayLabel } from "./constants";
+import { categoryDisplayLabel, SPECIAL_VACATION_BANKING_CATEGORY } from "./constants";
 import type { PublicUser, TimesheetEntry } from "./types";
 
 export interface ReportExportRow {
@@ -128,13 +128,22 @@ export async function buildEmployeeReportExportData(
 
   const rows = [...rowMap.values()].sort((a, b) => a.label.localeCompare(b.label));
 
+  // Abeer, 2026-12-02: Special Vacation Banking's own row keeps its real
+  // -4/-7.75 value, but it's excluded from the Daily Total/Overtime rows —
+  // netting it in would cancel out genuine project hours logged the same
+  // day and wrongly zero out real overtime. Same exclusion as the on-screen
+  // TimesheetGrid (see SPECIAL_VACATION_BANKING_CATEGORY in lib/constants.ts).
+  const bankingRowKey = `c:${SPECIAL_VACATION_BANKING_CATEGORY}`;
   const dailyTotals: Record<string, number> = {};
   const dailyOvertime: Record<string, number> = {};
   let grandTotal = 0;
   let overtimeSummary = 0;
   for (const d of dateInfo) {
     let dayTotal = 0;
-    for (const row of rows) dayTotal += row.hoursByDate[d.date] ?? 0;
+    for (const row of rows) {
+      if (row.key === bankingRowKey) continue;
+      dayTotal += row.hoursByDate[d.date] ?? 0;
+    }
     dailyTotals[d.date] = dayTotal;
     const overtime = computeDailyOvertime(d.date, dayTotal);
     dailyOvertime[d.date] = overtime;

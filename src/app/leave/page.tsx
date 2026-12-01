@@ -5,8 +5,10 @@ import {
   getAllLeaveRequests,
   getLeaveRequestMessages,
   getLeaveSummaryForEmployee,
+  getLeaveBalancePeriodsForEmployee,
   getAllUsers,
   getCurrentLeaveBalancesByEmployee,
+  getAllLeaveBalancesByEmployee,
   getMedicalCertificateUploadedAtByEmployee,
   getCompOffSummary,
   type CompOffSummaryRow,
@@ -52,8 +54,10 @@ export default async function LeavePage() {
   let allRequests: LeaveRequest[] = [];
   let threads: Record<string, LeaveRequestMessage[]> = {};
   let mySummary: LeaveSummary | null = null;
+  let myPeriods: LeaveBalance[] = [];
   let allUsers: PublicUser[] = [];
   let leaveBalances: Record<string, LeaveBalance> = {};
+  let leaveBalancesByEmployee: Record<string, LeaveBalance[]> = {};
   let compOffSummary: CompOffSummaryRow[] = [];
   // Abeer, 2026-11-27: "medical certificate after 3 single sick days in a
   // quarter... superadmins can see that document" — computed for
@@ -63,9 +67,10 @@ export default async function LeavePage() {
   const medicalCertStatusByEmployee: Record<string, boolean> = {};
   let myCertOnFile = false;
   try {
-    [myRequests, mySummary] = await Promise.all([
+    [myRequests, mySummary, myPeriods] = await Promise.all([
       getLeaveRequestsForEmployee(session.userId),
       getLeaveSummaryForEmployee(session.userId),
+      getLeaveBalancePeriodsForEmployee(session.userId),
     ]);
     const quarter = quarterRangeForDate();
     const certUploadedAtMap = await getMedicalCertificateUploadedAtByEmployee(quarter.start).catch(
@@ -76,12 +81,13 @@ export default async function LeavePage() {
       certUploadedAtMap[session.userId] ?? null
     );
     if (canDecide) {
-      [allRequests, threads, allUsers, leaveBalances] = await Promise.all([
+      [allRequests, threads, allUsers, leaveBalances, leaveBalancesByEmployee] = await Promise.all([
         getAllLeaveRequests(),
         // Super Admin sees every thread at once — covers their own requests too.
         getLeaveRequestMessages(),
         getAllUsers(),
         getCurrentLeaveBalancesByEmployee(),
+        getAllLeaveBalancesByEmployee(),
       ]);
       for (const u of allUsers) {
         medicalCertStatusByEmployee[u.id] = medicalCertSatisfiesCurrentSickLeave(
@@ -109,8 +115,10 @@ export default async function LeavePage() {
         threads={threads}
         viewerId={session.userId}
         mySummary={mySummary}
+        myPeriods={myPeriods}
         allUsers={allUsers}
         leaveBalances={leaveBalances}
+        leaveBalancesByEmployee={leaveBalancesByEmployee}
         medicalCertStatusByEmployee={medicalCertStatusByEmployee}
         myCertOnFile={myCertOnFile}
         canViewCompOffs={canViewCompOffs}

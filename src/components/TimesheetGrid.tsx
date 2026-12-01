@@ -21,7 +21,7 @@ import {
 import type { Project, ProjectScope } from "@/lib/types";
 import { buildProjectDisplayName } from "@/lib/projectNaming";
 import type { DateInfo } from "@/lib/dateUtils";
-import { computeDailyOvertime, computeDailyRegular, hasRequiredComment, hasCommentMismatch, isWeekUnlocked } from "@/lib/timesheetMath";
+import { canSubmitDay, computeDailyOvertime, computeDailyRegular, hasRequiredComment, hasCommentMismatch, isWeekUnlocked } from "@/lib/timesheetMath";
 import { isWeekend } from "@/lib/dateUtils";
 import { FaLock } from "react-icons/fa";
 import {
@@ -36,7 +36,7 @@ import { MONTH_NAMES } from "@/lib/dateUtils";
 import { toast, confirmToast } from "@/lib/toast";
 import SearchableProjectSelect from "@/components/SearchableProjectSelect";
 import CommentModal, { type CommentRow } from "@/components/CommentModal";
-import { categoryDisplayLabel, PTO_SINGLE_DAY_CAP, STANDARD_DAILY_HOURS, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
+import { categoryDisplayLabel, PTO_SINGLE_DAY_CAP, SPECIAL_VACATION_BANKING_CATEGORY, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
 import { FaCommentAlt } from "react-icons/fa";
 
 export interface GridEntryValue {
@@ -339,11 +339,23 @@ export default function TimesheetGrid({
     }, 600);
   }
 
+  // Abeer, 2026-12-02: Special Vacation Banking's own cell keeps its real
+  // -4/-7.75 value (see localData), but it's excluded from this sum —
+  // every overtime/regular/submit-gate calculation below reads from here,
+  // and netting the banking offset in would cancel out genuine project
+  // hours logged the same day. See SPECIAL_VACATION_BANKING_CATEGORY's own
+  // comment in lib/constants.ts.
   const dailyTotals = useMemo(() => {
     const totals: Record<string, number> = {};
+    const bankingRowKey = `c:${SPECIAL_VACATION_BANKING_CATEGORY}`;
     for (const d of dateInfo) {
       const dayEntries = localData[d.date] ?? {};
-      totals[d.date] = Object.values(dayEntries).reduce((s, v) => s + (v.hours || 0), 0);
+      let sum = 0;
+      for (const [key, v] of Object.entries(dayEntries)) {
+        if (key === bankingRowKey) continue;
+        sum += v.hours || 0;
+      }
+      totals[d.date] = sum;
     }
     return totals;
   }, [localData, dateInfo]);
@@ -405,6 +417,34 @@ export default function TimesheetGrid({
     }
     return totals;
   }, [localData]);
+
+  // Abeer, 2026-12-02: "if its a sick day leave show that as red colour,
+  // statutory holiday orange, normal submit day green, annual/earned
+  // leave blue, unpaid leave red ... see if its annual earned leave the
+  // complete column of that date should be marked with that colour and
+  // make those colours very dark ... normal days make the white colour
+  // only and weekend as light red so that sick days are dark red
+  // appearing properly" — one shared map/helper so the SAME class string
+  // colors both the date header AND every data-row cell for that date
+  // (the whole column, not just the header), identically across every
+  // surface this grid renders on (Timesheet, Reports, Admin view). Only
+  // meaningful once the day is actually locked; priority order (when more
+  // than one of these happens to land on the same date) is company-wide
+  // holiday first, then the two red categories, then annual.
+  const LEAVE_COLUMN_COLORS: Record<string, string> = {
+    "Statutory holiday": "text-orange-900 bg-orange-200 dark:text-orange-100 dark:bg-orange-900/60",
+    "Sick Leave": "text-red-900 bg-red-200 dark:text-red-100 dark:bg-red-900/60",
+    "Unpaid Leave": "text-red-900 bg-red-200 dark:text-red-100 dark:bg-red-900/60",
+    "Annual/Earned Leave": "text-blue-900 bg-blue-200 dark:text-blue-100 dark:bg-blue-900/60",
+  };
+  const NORMAL_SUBMITTED_COLUMN_COLOR = "text-emerald-800 bg-emerald-100 dark:text-emerald-100 dark:bg-emerald-900/40";
+  function leaveColumnColorForDate(date: string): string | null {
+    const dayEntries = localData[date] ?? {};
+    for (const category of ["Statutory holiday", "Sick Leave", "Unpaid Leave", "Annual/Earned Leave"]) {
+      if ((dayEntries[`c:${category}`]?.hours ?? 0) !== 0) return LEAVE_COLUMN_COLORS[category];
+    }
+    return null;
+  }
 
   const ptoHours = categoryHours["PTO"] ?? 0;
   const ptoBankedHours = categoryHours["PTO BANKING"] ?? 0;
@@ -546,12 +586,19 @@ export default function TimesheetGrid({
     if (!isWeekUnlocked(date, locked)) return false;
     if (dayHasCommentMismatch(date)) return false;
     const dailyTotal = dailyTotals[date] ?? 0;
+    // Abeer, 2026-12-02: "fix this for weekends ... only if in special
+    // vacation cases" — a locked Special Vacation Banking entry sets the
+    // real floor for the day (the banked amount itself), on both weekdays
+    // AND weekends, same rule canSubmitDay enforces server-side.
+    const bankingHours = Math.abs(localData[date]?.[`c:${SPECIAL_VACATION_BANKING_CATEGORY}`]?.hours ?? 0);
 
-    if (isWeekend(date)) {
+    if (bankingHours === 0 && isWeekend(date)) {
       return computeDailyOvertime(date, dailyTotal) > 0;
     }
 
-    if (dailyTotal < 7.75) return false;
+    if (!canSubmitDay(date, dailyTotal, bankingHours).ok) return false;
+
+    if (isWeekend(date)) return true; // banking floor already satisfied above; no comment requirement on weekends
 
     const dayEntries = localData[date] ?? {};
     for (const row of rows) {
@@ -740,6 +787,26 @@ export default function TimesheetGrid({
               correction, ask Anup.
             </li>
           </ul>
+
+          {/* Abeer, 2026-12-02: "make sure to add that in the timesheet
+              rule these colour coding" — once a day is submitted, its
+              date header is colored by what's filled that day; shown the
+              same way in Reports and Admin's read-only view too, since
+              they render through this same grid. */}
+          <div className="mt-2.5 pt-2.5 border-t border-sky-200/60 dark:border-sky-800/40 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
+            <span className="flex items-center gap-1.5">
+              <span className="shrink-0 h-2.5 w-2.5 rounded-full bg-emerald-500" /> Submitted (normal day)
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="shrink-0 h-2.5 w-2.5 rounded-full bg-orange-500" /> Statutory Holiday
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="shrink-0 h-2.5 w-2.5 rounded-full bg-red-500" /> Sick / Unpaid Leave
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="shrink-0 h-2.5 w-2.5 rounded-full bg-blue-500" /> Annual/Earned Leave
+            </span>
+          </div>
         </div>
       )}
 
@@ -875,22 +942,28 @@ export default function TimesheetGrid({
               </th>
               {dateInfo.map((d) => {
                 const weekend = d.weekday >= 5;
-                const dayTotal = dailyTotals[d.date] ?? 0;
-                const isFullDay = !weekend && dayTotal >= STANDARD_DAILY_HOURS;
                 const isLocked = locked.has(d.date);
                 const weekGated = !readOnly && !isLocked && !weekUnlockedByDate[d.date];
                 const mismatchGated = !readOnly && !isLocked && !weekGated && dayHasCommentMismatch(d.date);
                 const showButton = !readOnly && shouldShowSubmitButton(d.date);
+                const leaveColor = isLocked ? leaveColumnColorForDate(d.date) : null;
+                // Abeer, 2026-12-02: "normal days make the white colour
+                // only and weekend as light red ... make those [leave]
+                // colours very dark" — exactly 4 states now: a specific
+                // dark leave color, plain green once submitted with no
+                // leave category, light red for an unsubmitted weekend,
+                // or plain white. No "nearly full day" preview tint.
+                const dateColumnColor = leaveColor
+                  ? leaveColor
+                  : isLocked
+                  ? NORMAL_SUBMITTED_COLUMN_COLOR
+                  : weekend
+                  ? "text-red-700 bg-red-50 dark:text-red-300 dark:bg-red-950/30"
+                  : "text-muted bg-white dark:bg-transparent";
                 return (
                   <th
                     key={d.date}
-                    className={`sticky top-0 z-20 px-2 py-2 text-center border-b border-[color:var(--glass-border)] min-w-[64px] ${
-                      weekend
-                        ? "text-red-700 bg-red-50 dark:text-red-300 dark:bg-red-950/30"
-                        : isFullDay
-                        ? "text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/30"
-                        : "text-muted bg-background"
-                    }`}
+                    className={`sticky top-0 z-20 px-2 py-2 text-center border-b border-[color:var(--glass-border)] min-w-[64px] ${dateColumnColor}`}
                   >
                     <div>{d.dayName}</div>
                     <div className="font-semibold text-foreground">{d.dayNumber}</div>
@@ -1020,28 +1093,35 @@ export default function TimesheetGrid({
                   const debounceKey = `${row.key}|${d.date}`;
                   const commentPresent = hasRequiredComment(cellVal?.comment);
                   const weekend = d.weekday >= 5;
-                  const dayTotal = dailyTotals[d.date] ?? 0;
-                  const isFullDay = !weekend && dayTotal >= STANDARD_DAILY_HOURS;
                   // Structured (JSON-breakdown) comments aren't readable as
                   // a raw tooltip string — summarize them instead, matching
                   // the same shape CommentModal writes for project rows.
                   const commentTooltip = summarizeCommentForTooltip(cellVal?.comment);
                   const cellMismatch = !!row.target.projectId && hasCommentMismatch(cellVal?.hours ?? 0, cellVal?.comment);
+                  // Abeer, 2026-12-02: "see if its a annual earned leave
+                  // the complete column of that date should be marked
+                  // with that colour" — the SAME date-column color as the
+                  // header (dark leave color / green / light-red weekend /
+                  // white), on every row's cell, overriding the older
+                  // per-row indigo/gray look once the date is actually
+                  // submitted. Those two stay as fallbacks for a date
+                  // that ISN'T submitted yet (e.g. a system-managed row's
+                  // muted look on an ordinary day).
+                  const isSubmitted = locked.has(d.date);
+                  const dateLeaveColor = isSubmitted ? leaveColumnColorForDate(d.date) : null;
+                  const cellColor = dateLeaveColor
+                    ? dateLeaveColor
+                    : isSubmitted
+                    ? NORMAL_SUBMITTED_COLUMN_COLOR
+                    : leaveLocked
+                    ? "bg-indigo-50 dark:bg-indigo-950/30"
+                    : systemManaged
+                    ? "bg-gray-50 dark:bg-white/5"
+                    : weekend
+                    ? "bg-red-50 dark:bg-red-950/20"
+                    : "bg-white dark:bg-transparent";
                   return (
-                    <td
-                      key={d.date}
-                      className={`px-1 py-1 text-center ${
-                        leaveLocked
-                          ? "bg-indigo-50 dark:bg-indigo-950/30"
-                          : systemManaged
-                          ? "bg-gray-50 dark:bg-white/5"
-                          : weekend
-                          ? "bg-red-50 dark:bg-red-950/20"
-                          : isFullDay
-                          ? "bg-emerald-50 dark:bg-emerald-950/20"
-                          : ""
-                      }`}
-                    >
+                    <td key={d.date} className={`px-1 py-1 text-center ${cellColor}`}>
                       <div className="flex flex-col items-center gap-0.5">
                         <div className="flex items-center justify-center gap-0.5">
                         <input

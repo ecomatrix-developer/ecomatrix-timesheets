@@ -79,6 +79,27 @@ export const SYSTEM_MANAGED_CATEGORIES = [
   "Unpaid Leave",
 ] as const;
 
+/**
+ * Abeer, 2026-12-02: "when someone applies for special vacation banking
+ * ... the cell blocks with -4 [or -7.75]. So above that, if someone wants
+ * to fill the hours ... exclude that [banking hours] from the row column
+ * total" — Special Vacation Banking is a NEGATIVE bookkeeping offset (comp
+ * time banked for a worked holiday/Saturday), not real hours worked that
+ * day. Netting it into a day's total before computing overtime/regular
+ * hours silently cancels out genuine project hours (e.g. 4 worked + -4
+ * banked = 0, hiding that 4 real hours were logged, or worse, making the
+ * overtime split wrong once more than the banked amount is worked). Every
+ * day-total used for computeDailyOvertime/computeDailyRegular, the
+ * submit-button gate, and the grid's own grand/monthly totals must skip
+ * this one category's hours — its own cell still shows the real -4/-7.75
+ * value, it's only excluded from the SUM used for those calculations.
+ * canSubmitDay's server-side check (timesheetActions.ts) already does
+ * this; this constant is the single shared name so every other call site
+ * (TimesheetGrid.tsx, reports/page.tsx, reportsExportData.ts) filters the
+ * exact same way instead of each hardcoding the string.
+ */
+export const SPECIAL_VACATION_BANKING_CATEGORY = "Special Vacation Banking";
+
 // Abeer, 2026-11-30: "we want to show those leaves even if they are
 // submitted... complete visibility of leaves" — Production Planning
 // (getProductionPlanWeek in data.ts) normally drops a day's hours from

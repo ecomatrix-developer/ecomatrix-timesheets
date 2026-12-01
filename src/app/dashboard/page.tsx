@@ -11,7 +11,7 @@ import EmployeeOverview, { type EmployeeDayStatus, type EmployeeProjectHours } f
 import DateRangePicker from "@/components/DateRangePicker";
 import { getDateBuckets, getDateStrings, resolveDateRange } from "@/lib/dateRange";
 import { getDateInfoBetween } from "@/lib/dateUtils";
-import { PAGE_SIZE } from "@/lib/constants";
+import { PAGE_SIZE, SPECIAL_VACATION_BANKING_CATEGORY } from "@/lib/constants";
 import { computeDailyOvertime, computeDailyRegular, computePtoTotal } from "@/lib/timesheetMath";
 import { isWhollyHalfDayRow } from "@/lib/leavePolicy";
 import { filterSelectableProjects } from "@/lib/projectVisibility";
@@ -42,12 +42,18 @@ async function buildEmployeeOverviewData(userId: string, from: string, to: strin
   if (submittedErr) throw submittedErr;
 
   // Daily totals -> capped regular/overtime split, same rule as /timesheet.
+  // Abeer, 2026-12-02: Special Vacation Banking's own category total below
+  // still tracks its real -4/-7.75 value, but it's excluded from
+  // dailyTotals — netting it in would cancel out genuine project hours
+  // logged the same day and wrongly zero out real overtime.
   const dailyTotals = new Map<string, number>();
   const categoryTotals: Record<string, number> = {};
   const projectHoursMap = new Map<string, number>();
   for (const e of periodEntries ?? []) {
     const hours = Number(e.hours ?? 0);
-    dailyTotals.set(e.entry_date, (dailyTotals.get(e.entry_date) ?? 0) + hours);
+    if (e.category !== SPECIAL_VACATION_BANKING_CATEGORY) {
+      dailyTotals.set(e.entry_date, (dailyTotals.get(e.entry_date) ?? 0) + hours);
+    }
     if (e.project_id) {
       projectHoursMap.set(e.project_id, (projectHoursMap.get(e.project_id) ?? 0) + hours);
     } else if (e.category) {
@@ -122,7 +128,7 @@ async function buildDashboardOverviewData(from: string, to: string) {
     getAllUsers(),
     supabaseAdmin
       .from("timesheet_entries")
-      .select("entry_date, hours, project_id, employee_id")
+      .select("entry_date, hours, project_id, employee_id, category")
       .gte("entry_date", from)
       .lte("entry_date", to),
     supabaseAdmin.from("submitted_days").select("employee_id, entry_date").gte("entry_date", from).lte("entry_date", to),
@@ -172,6 +178,7 @@ async function buildDashboardOverviewData(from: string, to: string) {
   // threshold by the number of weeks in that range.
   const empDailyHours = new Map<string, Map<string, number>>();
   for (const e of entries ?? []) {
+    if (e.category === SPECIAL_VACATION_BANKING_CATEGORY) continue;
     if (!empDailyHours.has(e.employee_id)) empDailyHours.set(e.employee_id, new Map());
     const employeeDays = empDailyHours.get(e.employee_id)!;
     employeeDays.set(e.entry_date, (employeeDays.get(e.entry_date) ?? 0) + Number(e.hours ?? 0));

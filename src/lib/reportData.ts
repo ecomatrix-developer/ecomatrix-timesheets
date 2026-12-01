@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { getAllProjects, getAllUsers, toProjectMap } from "./data";
-import { categoryDisplayLabel, CATEGORIES_FOR_GRID } from "./constants";
+import { categoryDisplayLabel, CATEGORIES_FOR_GRID, SPECIAL_VACATION_BANKING_CATEGORY } from "./constants";
 import { computeDailyOvertime, computeDailyRegular } from "./timesheetMath";
 import type { Project, PublicUser, TimesheetEntry } from "./types";
 
@@ -88,13 +88,20 @@ export function buildGridFromEntries(
     if (total > 0) rows.push({ label: categoryDisplayLabel(cat), hoursByDate, total });
   }
 
+  // Abeer, 2026-12-02: Special Vacation Banking's own row above keeps its
+  // real -4/-7.75 value, but it's excluded from the day total here —
+  // netting it in would cancel out genuine project hours logged the same
+  // day and wrongly zero out real overtime.
+  const bankingRowKey = `c:${SPECIAL_VACATION_BANKING_CATEGORY}`;
   const dailyTotals: Record<string, number> = {};
   const dailyRegular: Record<string, number> = {};
   const dailyOvertime: Record<string, number> = {};
   let weekTotal = 0;
   let weekOvertime = 0;
   for (const d of dates) {
-    const total = Object.values(byDateRow[d] ?? {}).reduce((s, v) => s + v, 0);
+    const total = Object.entries(byDateRow[d] ?? {})
+      .filter(([key]) => key !== bankingRowKey)
+      .reduce((s, [, v]) => s + v, 0);
     dailyTotals[d] = total;
     dailyRegular[d] = computeDailyRegular(d, total);
     dailyOvertime[d] = computeDailyOvertime(d, total);

@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import { useActionState } from "react";
 import {
   FaCalendarAlt,
+  FaCalendarCheck,
   FaPaperPlane,
   FaCheck,
   FaTimes,
@@ -25,12 +26,14 @@ import {
   FaFileMedical,
   FaUpload,
   FaExchangeAlt,
+  FaSearch,
 } from "react-icons/fa";
 import Select from "@/components/Select";
 import DatePicker from "@/components/DatePicker";
 import Modal from "@/components/Modal";
 import LeaveBalanceModal from "@/components/LeaveBalanceModal";
 import LeaveCalendar from "@/components/LeaveCalendar";
+import MultiSelect from "@/components/MultiSelect";
 import { toast, confirmToast } from "@/lib/toast";
 import {
   createLeaveRequestAction,
@@ -51,8 +54,6 @@ import {
   quarterRangeForDate,
   sickDaysRequestedInRange,
   countRecentApprovedRequests,
-  DEFAULT_ANNUAL_LEAVE_DAYS,
-  DEFAULT_SICK_LEAVE_DAYS,
   MEDICAL_CERT_SICK_DAY_THRESHOLD,
   ANNUAL_CARRY_FORWARD_CAP,
   FREQUENT_LEAVE_REQUEST_COUNT,
@@ -338,8 +339,10 @@ export default function LeaveClient({
   threads,
   viewerId,
   mySummary,
+  myPeriods,
   allUsers,
   leaveBalances,
+  leaveBalancesByEmployee,
   medicalCertStatusByEmployee,
   myCertOnFile,
   canViewCompOffs,
@@ -351,8 +354,19 @@ export default function LeaveClient({
   threads: Record<string, LeaveRequestMessage[]>;
   viewerId: string;
   mySummary: LeaveSummary | null;
+  // Abeer, 2026-12-02: "show all the previous leaves counter metric card
+  // for emp so that they can see the ranges which period they have how
+  // many leaves... so that older period also appears there and new also
+  // and upcoming as well" — every period ever assigned to the viewer,
+  // regardless of whether it covers today.
+  myPeriods: LeaveBalance[];
   allUsers: PublicUser[];
   leaveBalances: Record<string, LeaveBalance>;
+  // Abeer, 2026-12-02: "show their period as well like if abeer has 3
+  // period then show that" — every period ever assigned to every
+  // employee, so the admin table can list each one as its own row
+  // instead of collapsing down to just whichever covers today.
+  leaveBalancesByEmployee: Record<string, LeaveBalance[]>;
   medicalCertStatusByEmployee: Record<string, boolean>;
   myCertOnFile: boolean;
   // Abeer, 2026-11-29: "inside the leave portal for superadmins and
@@ -376,6 +390,16 @@ export default function LeaveClient({
   const [dayPlans, setDayPlans] = useState<Record<string, { leaveType: LeaveType; half: boolean }>>({});
   const todayIso = toLocalIsoDate(new Date());
   const [balanceTarget, setBalanceTarget] = useState<PublicUser | null>(null);
+  // Abeer, 2026-12-02: "give an option for select all emp and multiselect
+  // as well" — assigns the same period+totals to several employees at
+  // once, via LeaveBalanceModal's bulk mode.
+  const [bulkBalanceOpen, setBulkBalanceOpen] = useState(false);
+  // "in the leaves history make sure to show the name filter, date filter
+  // ... and proper search bar as well" — All Requests/Full History panel.
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyEmployeeIds, setHistoryEmployeeIds] = useState<string[]>([]);
+  const [historyDateFrom, setHistoryDateFrom] = useState("");
+  const [historyDateTo, setHistoryDateTo] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const lastState = useRef<LeaveRequestState>(initialState);
   const [deciding, setDeciding] = useState<string | null>(null);
@@ -404,53 +428,89 @@ export default function LeaveClient({
     half: boolean;
   }
   const [addLeaveOpen, setAddLeaveOpen] = useState(false);
-  const [addLeaveEmployeeId, setAddLeaveEmployeeId] = useState("");
-  const [addLeaveEntries, setAddLeaveEntries] = useState<AdminLeaveEntry[]>([
-    { date: "", leaveType: "annual", half: false },
-  ]);
+  // Abeer, 2026-12-02: "give that option for multiselect employee here in
+  // the add leave for employee ... when we select multiple employee then
+  // below that show the list ... we can select different dates and types
+  // and days for that employee and in a single version we can assign
+  // each of them" — one employee's old `addLeaveEntries` becomes a
+  // per-employee map, keyed by employee id, so each selected employee
+  // gets their own independent list of date/type/half rows.
+  const [addLeaveEmployeeIds, setAddLeaveEmployeeIds] = useState<string[]>([]);
+  const [addLeaveEntriesByEmployee, setAddLeaveEntriesByEmployee] = useState<Record<string, AdminLeaveEntry[]>>({});
   const [addLeaveReason, setAddLeaveReason] = useState("");
   const [addLeavePending, startAddLeaveTransition] = useTransition();
 
   function openAddLeaveModal() {
-    setAddLeaveEmployeeId("");
-    setAddLeaveEntries([{ date: "", leaveType: "annual", half: false }]);
+    setAddLeaveEmployeeIds([]);
+    setAddLeaveEntriesByEmployee({});
     setAddLeaveReason("");
     setAddLeaveOpen(true);
   }
-  function addEntryRow() {
-    setAddLeaveEntries((prev) => [...prev, { date: "", leaveType: "annual", half: false }]);
+  function handleAddLeaveEmployeesChange(ids: string[]) {
+    setAddLeaveEmployeeIds(ids);
+    setAddLeaveEntriesByEmployee((prev) => {
+      const next = { ...prev };
+      for (const id of ids) {
+        if (!next[id]) next[id] = [{ date: "", leaveType: "annual", half: false }];
+      }
+      return next;
+    });
   }
-  function updateEntryRow(index: number, patch: Partial<AdminLeaveEntry>) {
-    setAddLeaveEntries((prev) => prev.map((e, i) => (i === index ? { ...e, ...patch } : e)));
+  function addEntryRow(employeeId: string) {
+    setAddLeaveEntriesByEmployee((prev) => ({
+      ...prev,
+      [employeeId]: [...(prev[employeeId] ?? []), { date: "", leaveType: "annual", half: false }],
+    }));
   }
-  function removeEntryRow(index: number) {
-    setAddLeaveEntries((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== index) : prev));
+  function updateEntryRow(employeeId: string, index: number, patch: Partial<AdminLeaveEntry>) {
+    setAddLeaveEntriesByEmployee((prev) => ({
+      ...prev,
+      [employeeId]: (prev[employeeId] ?? []).map((e, i) => (i === index ? { ...e, ...patch } : e)),
+    }));
+  }
+  function removeEntryRow(employeeId: string, index: number) {
+    setAddLeaveEntriesByEmployee((prev) => {
+      const rows = prev[employeeId] ?? [];
+      if (rows.length <= 1) return prev;
+      return { ...prev, [employeeId]: rows.filter((_, i) => i !== index) };
+    });
   }
   function submitAddLeave() {
-    if (!addLeaveEmployeeId) {
-      toast.error("Pick an employee.");
+    if (addLeaveEmployeeIds.length === 0) {
+      toast.error("Pick at least one employee.");
       return;
     }
-    const validEntries = addLeaveEntries.filter((e) => e.date);
-    if (validEntries.length === 0) {
-      toast.error("Add at least one date.");
+    const perEmployee = addLeaveEmployeeIds.map((id) => ({
+      id,
+      name: allUsers.find((u) => u.id === id)?.name ?? id,
+      validEntries: (addLeaveEntriesByEmployee[id] ?? []).filter((e) => e.date),
+    }));
+    const missing = perEmployee.filter((p) => p.validEntries.length === 0);
+    if (missing.length > 0) {
+      toast.error(`Add at least one date for ${missing.map((m) => m.name).join(", ")}.`);
       return;
     }
     startAddLeaveTransition(async () => {
-      const formData = new FormData();
-      formData.set("reason", addLeaveReason.trim());
-      formData.set(
-        "entries",
-        JSON.stringify(validEntries.map((e) => ({ date: e.date, leave_type: e.leaveType, half: e.half })))
+      const results = await Promise.all(
+        perEmployee.map(({ id, validEntries }) => {
+          const formData = new FormData();
+          formData.set("reason", addLeaveReason.trim());
+          formData.set(
+            "entries",
+            JSON.stringify(validEntries.map((e) => ({ date: e.date, leave_type: e.leaveType, half: e.half })))
+          );
+          return addLeaveForEmployeeAction(id, {}, formData);
+        })
       );
-      const result = await addLeaveForEmployeeAction(addLeaveEmployeeId, {}, formData);
-      if (result.success) {
-        toast.success("Leave added.");
-        if (result.warning) toast.error(result.warning);
+      const failed = results.find((r) => !r.success);
+      if (!failed) {
+        toast.success(perEmployee.length > 1 ? `Leave added for ${perEmployee.length} employees.` : "Leave added.");
+        const warning = results.find((r) => r.warning)?.warning;
+        if (warning) toast.error(warning);
         setAddLeaveOpen(false);
         router.refresh();
       } else {
-        toast.error(result.error ?? "Could not add leave.");
+        toast.error(failed.error ?? "Could not add leave for one or more employees.");
       }
     });
   }
@@ -572,7 +632,7 @@ export default function LeaveClient({
       const recentRequestCount = countRecentApprovedRequests(allRequests, u.id);
       const usage = usageByEmployee[u.id] ?? { annualUsed: 0, sickUsed: 0 };
       const bal = leaveBalances[u.id];
-      const annualTotal = bal ? bal.annual_total : DEFAULT_ANNUAL_LEAVE_DAYS;
+      const annualTotal = bal ? bal.annual_total : 0;
       const annualRemaining = Math.max(annualTotal - usage.annualUsed, 0);
       result[u.id] = {
         sickDaysThisQuarter,
@@ -584,6 +644,25 @@ export default function LeaveClient({
     }
     return result;
   }, [allUsers, allRequests, leaveBalances, usageByEmployee]);
+
+  // "in the leaves history make sure to show the name filter, date filter
+  // ... with the date ranges to select as well and proper search bar" —
+  // All Requests/Full History is org-wide with no date scoping server-
+  // side, so every filter here is a plain client-side narrowing of the
+  // same allRequests array already in hand.
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    return allRequests.filter((r) => {
+      if (historyEmployeeIds.length > 0 && !historyEmployeeIds.includes(r.employee_id)) return false;
+      if (historyDateFrom && r.end_date < historyDateFrom) return false;
+      if (historyDateTo && r.start_date > historyDateTo) return false;
+      if (q) {
+        const haystack = `${r.employee_name ?? ""} ${LEAVE_TYPE_LABEL[r.leave_type] ?? r.leave_type} ${r.reason ?? ""}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allRequests, historySearch, historyEmployeeIds, historyDateFrom, historyDateTo]);
 
   // employeeWarnings above only ever has entries when canDecide (allUsers/
   // leaveBalances are both empty arrays for a regular employee — see
@@ -912,23 +991,79 @@ export default function LeaveClient({
               accent="bg-indigo-500"
             />
           </div>
-          {/* Abeer, 2026-11-27: "Instead of financial year - we should
-              call it calendar year 2026 or date range based on whats
-              applied to each employees calendar" — a custom-assigned
-              period keeps whatever date range was allotted (no forced
-              "Calendar Year" label unless it genuinely is one). */}
+          {/* Abeer, 2026-12-02 (round 1): "remove this comment from
+              everywhere" — the old wordy default-allocation caveat and
+              the carry-forward lapsing note were dropped per request.
+              Round 2: "i changed the leaves for abeer but in the abeers
+              leave view again showing the default leaves" — turned out
+              to be the assigned period (Jan 1 – Nov 30) simply not
+              covering today (Dec 1) at all, which is the system working
+              exactly as designed ("employee will only be allowed to
+              take leaves as per they are assigned ... in the particular
+              period").
+              Round 3: "if that period is ended their leaves should not be
+              carry forwarded ... it should show 0 then and a warning
+              that please ask for leaves" — no more falling back to the
+              13/8 default as if it were a real entitlement; shows 0/0
+              with this warning once no period covers today. */}
           <p className="text-xs text-muted mt-2">
             {calendarYearLabelForPeriod(mySummary.period_start, mySummary.period_end) ??
               `${mySummary.period_start} – ${mySummary.period_end}`}
-            {mySummary.isDefaultBalance ? " · default allocation — ask your Super Admin to assign your real balance." : ""}
           </p>
-          {myWarnings && myWarnings.carryForwardExcess > 0 && (
-            <p className="text-xs text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1.5">
+          {mySummary.isDefaultBalance && (
+            <p className="text-xs text-red-700 dark:text-red-400 mt-1 flex items-center gap-1.5">
               <FaExclamationTriangle className="h-3 w-3 shrink-0" />
-              {myWarnings.carryForwardExcess} unused Annual/Earned day
-              {myWarnings.carryForwardExcess === 1 ? "" : "s"} will lapse at year-end — only {ANNUAL_CARRY_FORWARD_CAP} days carry
-              forward.
+              No leave period is currently assigned to you — you have 0 annual and 0 sick leave available. Please
+              ask your Super Admin to assign a period before requesting leave.
             </p>
+          )}
+          {myPeriods.length > 0 && (
+            <div className="mt-3">
+              <p className="text-xs font-medium text-muted mb-1.5">All your assigned periods — past, current, and upcoming</p>
+              <div className="flex gap-2 overflow-x-auto scrollbar-thin pb-1">
+                {myPeriods.map((p) => {
+                  const status =
+                    todayIso < p.period_start ? "Upcoming" : todayIso > p.period_end ? "Past" : "Current";
+                  const statusClass =
+                    status === "Current"
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                      : status === "Upcoming"
+                      ? "border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-700/60 dark:bg-sky-950/30 dark:text-sky-300"
+                      : "border-[color:var(--glass-border)] text-muted";
+                  // Abeer, 2026-12-02: "this should also show how many
+                  // taken how many left" — same used/remaining math as
+                  // getLeaveSummaryForEmployee, just per-period instead of
+                  // only ever the current one.
+                  let annualUsed = 0;
+                  let sickUsed = 0;
+                  for (const r of myRequests) {
+                    if (r.status !== "approved") continue;
+                    if (r.start_date < p.period_start || r.start_date > p.period_end) continue;
+                    if (r.leave_type === "annual") annualUsed += r.days_count;
+                    else if (r.leave_type === "sick") sickUsed += r.days_count;
+                  }
+                  const annualLeft = Math.max(p.annual_total - annualUsed, 0);
+                  const sickLeft = Math.max(p.sick_total - sickUsed, 0);
+                  return (
+                    <div
+                      key={p.id}
+                      className={`shrink-0 rounded-lg border px-3 py-2 text-xs min-w-[200px] ${statusClass}`}
+                    >
+                      <span className="font-semibold">{status}</span>
+                      <p className="mt-0.5">
+                        {p.period_start} – {p.period_end}
+                      </p>
+                      <p className="mt-0.5 text-[11px]">
+                        Annual: {annualLeft} left · {annualUsed}/{p.annual_total} used
+                      </p>
+                      <p className="text-[11px]">
+                        Sick: {sickLeft} left · {sickUsed}/{p.sick_total} used
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
           {/* Abeer, 2026-11-29: "its not showing there instead showing we
               have on file... not like we have on file everytime this rule
@@ -1154,18 +1289,61 @@ export default function LeaveClient({
             <div className="glass !p-0 overflow-hidden flex flex-col">
               <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
                 <h2 className="font-semibold flex items-center gap-2">
-                  <FaHistory className="text-accent h-4 w-4" /> All Requests — Full History ({allRequests.length})
+                  <FaHistory className="text-accent h-4 w-4" /> All Requests — Full History ({filteredHistory.length}
+                  {filteredHistory.length !== allRequests.length ? ` of ${allRequests.length}` : ""})
                 </h2>
                 <p className="text-xs text-muted mt-0.5">
                   Every leave request ever submitted, org-wide — not limited by date. Reply below any request — it&apos;s a
                   real thread, and the employee can write back from their own Leave page.
                 </p>
               </div>
+              <div className="flex flex-wrap items-end gap-2 px-3 pt-3">
+                <div className="relative flex-1 min-w-[180px]">
+                  <input
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                    placeholder="Search by employee, leave type, or reason…"
+                    className="glass-input w-full pl-8 pr-3 py-2 text-sm"
+                  />
+                  <FaSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted" />
+                </div>
+                <div className="w-full sm:w-56">
+                  <MultiSelect
+                    selected={historyEmployeeIds}
+                    onChange={setHistoryEmployeeIds}
+                    placeholder="All Employees"
+                    searchPlaceholder="Search employees…"
+                    options={allUsers.map((u) => ({ value: u.id, label: u.name }))}
+                  />
+                </div>
+                <div className="w-36">
+                  <DatePicker value={historyDateFrom} onChange={setHistoryDateFrom} placeholder="From date" />
+                </div>
+                <div className="w-36">
+                  <DatePicker value={historyDateTo} onChange={setHistoryDateTo} placeholder="To date" minDate={historyDateFrom || undefined} />
+                </div>
+                {(historySearch || historyEmployeeIds.length > 0 || historyDateFrom || historyDateTo) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHistorySearch("");
+                      setHistoryEmployeeIds([]);
+                      setHistoryDateFrom("");
+                      setHistoryDateTo("");
+                    }}
+                    className="shrink-0 px-3 py-2 text-xs text-danger hover:bg-danger/10 rounded-lg border border-danger/30"
+                  >
+                    Clear Filters
+                  </button>
+                )}
+              </div>
               <div className="flex flex-col gap-3 p-3 max-h-[32rem] overflow-y-auto scrollbar-thin">
-                {allRequests.length === 0 ? (
-                  <p className="text-sm text-muted text-center py-8">No leave requests yet.</p>
+                {filteredHistory.length === 0 ? (
+                  <p className="text-sm text-muted text-center py-8">
+                    {allRequests.length === 0 ? "No leave requests yet." : "No requests match these filters."}
+                  </p>
                 ) : (
-                  allRequests.map((r) => {
+                  filteredHistory.map((r) => {
                     const expanded = expandedIds.has(r.id);
                     return (
                       <div key={r.id} className="flex items-start gap-3 rounded-xl glass-inset p-4">
@@ -1285,15 +1463,26 @@ export default function LeaveClient({
           <LeaveCalendar requests={allRequests} />
 
           <div className="glass !p-0 overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-[color:var(--glass-border)]">
-              <h2 className="font-semibold flex items-center gap-2">
-                <FaCalendarAlt className="text-accent h-4 w-4" /> Employee Leave Balances
-              </h2>
-              <p className="text-xs text-muted mt-0.5">
-                Assign each employee&apos;s annual/earned and sick totals for a period — defaults to
-                the calendar year unless you&apos;ve allotted a custom one. Same thing as the leave
-                icon on Employees &amp; Roles.
-              </p>
+            <div className="px-5 py-4 border-b border-[color:var(--glass-border)] flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-semibold flex items-center gap-2">
+                  <FaCalendarAlt className="text-accent h-4 w-4" /> Employee Leave Balances
+                </h2>
+                <p className="text-xs text-muted mt-0.5">
+                  Assign each employee&apos;s annual/earned and sick totals for a period — defaults to
+                  the calendar year unless you&apos;ve allotted a custom one. An employee can hold
+                  several distinct periods (e.g. Jan–Jul, then Aug–Dec with a different total) — open
+                  Edit on any row to see and add to that employee&apos;s periods. Same thing as the
+                  leave icon on Employees &amp; Roles.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBulkBalanceOpen(true)}
+                className="btn-primary shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+              >
+                <FaCalendarCheck className="h-3 w-3" /> Assign to Multiple
+              </button>
             </div>
             <div className="overflow-x-auto scrollbar-x-thin">
               <table className="w-full text-sm">
@@ -1303,83 +1492,137 @@ export default function LeaveClient({
                     <th className="px-4 py-2.5">Period</th>
                     <th className="px-4 py-2.5">Annual / Earned (used/total)</th>
                     <th className="px-4 py-2.5">Sick (used/total)</th>
+                    <th className="px-4 py-2.5">Unpaid (taken)</th>
                     <th className="px-4 py-2.5">Flags</th>
                     <th className="px-4 py-2.5"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[color:var(--glass-border)]">
-                  {allUsers.map((u) => {
-                    const bal = leaveBalances[u.id];
-                    const annualTotal = bal ? bal.annual_total : DEFAULT_ANNUAL_LEAVE_DAYS;
-                    const sickTotal = bal ? bal.sick_total : DEFAULT_SICK_LEAVE_DAYS;
-                    const usage = usageByEmployee[u.id] ?? { annualUsed: 0, sickUsed: 0 };
-                    const periodStart = bal ? bal.period_start : calendarYearForDate().start;
-                    const periodEnd = bal ? bal.period_end : calendarYearForDate().end;
-                    const periodLabel = calendarYearLabelForPeriod(periodStart, periodEnd) ?? `${periodStart} – ${periodEnd}`;
+                  {allUsers.flatMap((u) => {
+                    // Abeer, 2026-12-02: "show their period as well like if
+                    // abeer has 3 period then show that" — one row PER
+                    // PERIOD now, not one row per employee collapsed down
+                    // to whichever covers today.
+                    const periods = leaveBalancesByEmployee[u.id] ?? [];
                     const warn = employeeWarnings[u.id];
                     const hasCert = medicalCertStatusByEmployee[u.id] ?? false;
-                    return (
-                      <tr key={u.id}>
-                        <td className="px-4 py-2.5 font-medium">{u.name}</td>
-                        <td className="px-4 py-2.5 text-muted whitespace-nowrap">
-                          {periodLabel}
-                          {!bal && <span className="italic"> (default)</span>}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <span className={usage.annualUsed > annualTotal ? "font-semibold text-red-600 dark:text-red-400" : ""}>
-                            {usage.annualUsed}
-                          </span>
-                          <span className="text-muted">/{annualTotal}</span>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <span className={usage.sickUsed > sickTotal ? "font-semibold text-red-600 dark:text-red-400" : ""}>
-                            {usage.sickUsed}
-                          </span>
-                          <span className="text-muted">/{sickTotal}</span>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <div className="flex flex-wrap gap-1">
-                            {warn?.needsMedicalCert && (
-                              <span
-                                title={`${warn.sickDaysThisQuarter} sick days this quarter`}
-                                className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${
-                                  hasCert
-                                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                    : "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
-                                }`}
-                              >
-                                <FaFileMedical className="h-2.5 w-2.5" /> {hasCert ? "Cert on file" : "Cert needed"}
-                              </span>
-                            )}
-                            {warn?.isFrequent && (
-                              <span
-                                title={`${warn.recentRequestCount} approved requests in the last ${FREQUENT_LEAVE_WINDOW_DAYS} days`}
-                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                              >
-                                <FaExclamationTriangle className="h-2.5 w-2.5" /> Frequent
-                              </span>
-                            )}
-                            {warn && warn.carryForwardExcess > 0 && (
-                              <span
-                                title={`${warn.carryForwardExcess} unused day(s) will lapse at year-end — only ${ANNUAL_CARRY_FORWARD_CAP} carry forward`}
-                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300"
-                              >
-                                <FaExclamationTriangle className="h-2.5 w-2.5" /> {warn.carryForwardExcess}d lapsing
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5 text-right">
-                          <button
-                            onClick={() => setBalanceTarget(u)}
-                            title="Edit leave balance"
-                            className="p-1.5 rounded-lg text-accent hover:bg-accent/10 transition-colors"
+                    const flags = (
+                      <div className="flex flex-wrap gap-1">
+                        {warn?.needsMedicalCert && (
+                          <span
+                            title={`${warn.sickDaysThisQuarter} sick days this quarter`}
+                            className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                              hasCert
+                                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                : "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+                            }`}
                           >
-                            <FaEdit className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
-                      </tr>
+                            <FaFileMedical className="h-2.5 w-2.5" /> {hasCert ? "Cert on file" : "Cert needed"}
+                          </span>
+                        )}
+                        {warn?.isFrequent && (
+                          <span
+                            title={`${warn.recentRequestCount} approved requests in the last ${FREQUENT_LEAVE_WINDOW_DAYS} days`}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                          >
+                            <FaExclamationTriangle className="h-2.5 w-2.5" /> Frequent
+                          </span>
+                        )}
+                        {warn && warn.carryForwardExcess > 0 && (
+                          <span
+                            title={`${warn.carryForwardExcess} unused day(s) will lapse at year-end — only ${ANNUAL_CARRY_FORWARD_CAP} carry forward`}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300"
+                          >
+                            <FaExclamationTriangle className="h-2.5 w-2.5" /> {warn.carryForwardExcess}d lapsing
+                          </span>
+                        )}
+                      </div>
                     );
+                    const editButton = (
+                      <button
+                        onClick={() => setBalanceTarget(u)}
+                        title="Edit leave balance"
+                        className="p-1.5 rounded-lg text-accent hover:bg-accent/10 transition-colors"
+                      >
+                        <FaEdit className="h-3.5 w-3.5" />
+                      </button>
+                    );
+
+                    if (periods.length === 0) {
+                      // No period assigned at all — one placeholder row,
+                      // 0/0, same "No active period" flag as before.
+                      return (
+                        <tr key={u.id}>
+                          <td className="px-4 py-2.5 font-medium">{u.name}</td>
+                          <td className="px-4 py-2.5 text-muted whitespace-nowrap">
+                            {calendarYearForDate().label}
+                            <span
+                              title="No assigned period covers today — this employee has 0 annual/sick available until one is assigned."
+                              className="ml-1.5 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+                            >
+                              <FaExclamationTriangle className="h-2 w-2" /> No active period
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5">0<span className="text-muted">/0</span></td>
+                          <td className="px-4 py-2.5">0<span className="text-muted">/0</span></td>
+                          <td className="px-4 py-2.5">0</td>
+                          <td className="px-4 py-2.5">{flags}</td>
+                          <td className="px-4 py-2.5 text-right">{editButton}</td>
+                        </tr>
+                      );
+                    }
+
+                    return periods.map((p, i) => {
+                      const periodLabel = calendarYearLabelForPeriod(p.period_start, p.period_end) ?? `${p.period_start} – ${p.period_end}`;
+                      const isCurrent = todayIso >= p.period_start && todayIso <= p.period_end;
+                      let annualUsed = 0;
+                      let sickUsed = 0;
+                      // Abeer, 2026-12-02: "instead of 1/0 ... make sure to
+                      // show the unpaid as well there" — a Sick/Annual
+                      // request approved past its 0 (or otherwise
+                      // exhausted) total reads as a bare, unexplained
+                      // "1/0" in red; surfacing how many Unpaid days were
+                      // actually taken in the same period — including any
+                      // auto-converted-to-unpaid overflow — fills in the
+                      // rest of the picture instead of leaving it looking
+                      // broken.
+                      let unpaidUsed = 0;
+                      for (const r of allRequests) {
+                        if (r.employee_id !== u.id || r.status !== "approved") continue;
+                        if (r.start_date < p.period_start || r.start_date > p.period_end) continue;
+                        if (r.leave_type === "annual") annualUsed += r.days_count;
+                        else if (r.leave_type === "sick") sickUsed += r.days_count;
+                        else if (r.leave_type === "unpaid") unpaidUsed += r.days_count;
+                      }
+                      return (
+                        <tr key={p.id}>
+                          <td className="px-4 py-2.5 font-medium">{i === 0 ? u.name : ""}</td>
+                          <td className="px-4 py-2.5 text-muted whitespace-nowrap">
+                            {periodLabel}
+                            {isCurrent && (
+                              <span className="ml-1.5 inline-flex items-center text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                Current
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span className={annualUsed > p.annual_total ? "font-semibold text-red-600 dark:text-red-400" : ""}>
+                              {annualUsed}
+                            </span>
+                            <span className="text-muted">/{p.annual_total}</span>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span className={sickUsed > p.sick_total ? "font-semibold text-red-600 dark:text-red-400" : ""}>
+                              {sickUsed}
+                            </span>
+                            <span className="text-muted">/{p.sick_total}</span>
+                          </td>
+                          <td className="px-4 py-2.5">{unpaidUsed}</td>
+                          <td className="px-4 py-2.5">{i === 0 ? flags : null}</td>
+                          <td className="px-4 py-2.5 text-right">{i === 0 ? editButton : null}</td>
+                        </tr>
+                      );
+                    });
                   })}
                 </tbody>
               </table>
@@ -1523,61 +1766,77 @@ export default function LeaveClient({
             labeled &quot;Added by Admin&quot; everywhere it shows up.
           </p>
           <div>
-            <label className="text-sm text-muted mb-1 block">Employee</label>
-            <Select
-              value={addLeaveEmployeeId}
-              onChange={setAddLeaveEmployeeId}
-              placeholder="-- Select Employee --"
+            <label className="text-sm text-muted mb-1 block">Employees</label>
+            <MultiSelect
+              selected={addLeaveEmployeeIds}
+              onChange={handleAddLeaveEmployeesChange}
+              placeholder="-- Select Employees --"
+              searchPlaceholder="Search employees…"
               options={allUsers.map((u) => ({ value: u.id, label: u.name }))}
             />
           </div>
-          <div>
-            <label className="text-sm text-muted mb-1 block">
-              Dates <span className="text-muted">(each one independent — don&apos;t need to be consecutive)</span>
-            </label>
-            <div className="flex flex-col gap-2">
-              {addLeaveEntries.map((entry, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2">
-                  <div className="w-36">
-                    <DatePicker value={entry.date} onChange={(v) => updateEntryRow(i, { date: v })} placeholder="Date" />
-                  </div>
-                  <Select
-                    value={entry.leaveType}
-                    onChange={(v) => updateEntryRow(i, { leaveType: v as LeaveType })}
-                    options={LEAVE_TYPE_OPTIONS}
-                    className="w-28"
-                    compact
-                  />
-                  <button
-                    type="button"
-                    onClick={() => updateEntryRow(i, { half: !entry.half })}
-                    className={`shrink-0 px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
-                      entry.half ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300" : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
-                    }`}
-                  >
-                    {entry.half ? "½ day" : "Full day"}
-                  </button>
-                  {addLeaveEntries.length > 1 && (
+          {addLeaveEmployeeIds.length > 0 && (
+            <div className="flex flex-col gap-3">
+              <label className="text-sm text-muted -mb-1 block">
+                Dates per employee <span className="text-muted">(independent — don&apos;t need to be consecutive, and each employee can have their own dates/types/days)</span>
+              </label>
+              {addLeaveEmployeeIds.map((empId) => {
+                const empName = allUsers.find((u) => u.id === empId)?.name ?? empId;
+                const rows = addLeaveEntriesByEmployee[empId] ?? [];
+                return (
+                  <div key={empId} className="rounded-lg border border-[color:var(--glass-border)] p-3">
+                    <p className="text-sm font-medium mb-2">{empName}</p>
+                    <div className="flex flex-col gap-2">
+                      {rows.map((entry, i) => (
+                        <div key={i} className="flex flex-wrap items-center gap-2">
+                          <div className="w-36">
+                            <DatePicker value={entry.date} onChange={(v) => updateEntryRow(empId, i, { date: v })} placeholder="Date" />
+                          </div>
+                          {/* Abeer, 2026-12-02: "not readable fix this make
+                              it show complete names" — w-28 + compact
+                              truncated the now-longer "Special Vacation
+                              Leave day"/"Special Vacation Work Day" labels
+                              into unreadable ellipsis. */}
+                          <Select
+                            value={entry.leaveType}
+                            onChange={(v) => updateEntryRow(empId, i, { leaveType: v as LeaveType })}
+                            options={LEAVE_TYPE_OPTIONS}
+                            className="w-56"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => updateEntryRow(empId, i, { half: !entry.half })}
+                            className={`shrink-0 px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                              entry.half ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300" : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
+                            }`}
+                          >
+                            {entry.half ? "½ day" : "Full day"}
+                          </button>
+                          {rows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeEntryRow(empId, i)}
+                              className="shrink-0 p-2 rounded-lg text-red-600 hover:bg-red-500/10 dark:text-red-400 transition-colors"
+                              title="Remove this date"
+                            >
+                              <FaTrash className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                     <button
                       type="button"
-                      onClick={() => removeEntryRow(i)}
-                      className="shrink-0 p-2 rounded-lg text-red-600 hover:bg-red-500/10 dark:text-red-400 transition-colors"
-                      title="Remove this date"
+                      onClick={() => addEntryRow(empId)}
+                      className="btn-ghost mt-2 inline-flex items-center gap-2 px-3 py-1.5 text-xs"
                     >
-                      <FaTrash className="h-3 w-3" />
+                      <FaPlus className="h-3 w-3" /> Add Date
                     </button>
-                  )}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
-            <button
-              type="button"
-              onClick={addEntryRow}
-              className="btn-ghost mt-2 inline-flex items-center gap-2 px-3 py-1.5 text-xs"
-            >
-              <FaPlus className="h-3 w-3" /> Add Date
-            </button>
-          </div>
+          )}
           <div>
             <label className="text-sm text-muted mb-1 block">Reason</label>
             <textarea
@@ -1609,6 +1868,13 @@ export default function LeaveClient({
         onClose={() => setBalanceTarget(null)}
         employee={balanceTarget ? { id: balanceTarget.id, name: balanceTarget.name } : null}
         initialBalance={balanceTarget ? leaveBalances[balanceTarget.id] ?? null : null}
+      />
+
+      <LeaveBalanceModal
+        open={bulkBalanceOpen}
+        onClose={() => setBulkBalanceOpen(false)}
+        employee={null}
+        bulkEmployeeOptions={allUsers.map((u) => ({ id: u.id, name: u.name }))}
       />
 
       <Modal

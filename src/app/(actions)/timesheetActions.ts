@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { canSubmitDay, isWeekUnlocked, hasCommentMismatch } from "@/lib/timesheetMath";
 import { isWeekend, getPrecedingWeekdays } from "@/lib/dateUtils";
 import { isProjectSelectableBySession } from "@/lib/projectVisibility";
-import { SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
+import { SPECIAL_VACATION_BANKING_CATEGORY, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
 import type { Project } from "@/lib/types";
 
 /**
@@ -166,10 +166,21 @@ export async function submitDayAction(dateStr: string): Promise<SubmitDayResult>
   // actually fully worked (e.g. 7.75 project hours + -7.75 banking = 0,
   // under the minimum) — excluded here the same way "Overtime Logged" is.
   const totalExcludingOvertimeLogged = (entries ?? [])
-    .filter((e) => e.category !== "Overtime Logged" && e.category !== "Special Vacation Banking")
+    .filter((e) => e.category !== "Overtime Logged" && e.category !== SPECIAL_VACATION_BANKING_CATEGORY)
     .reduce((sum, e) => sum + Number(e.hours ?? 0), 0);
 
-  const check = canSubmitDay(dateStr, totalExcludingOvertimeLogged);
+  // Abeer, 2026-12-02: "fix this for weekends ... only if in special
+  // vacation cases" — a locked Special Vacation Banking entry (always
+  // stored as a negative value) sets the real floor for the day, on top
+  // of the normal weekday 7.75 / weekend no-minimum rule. Its own hours
+  // are already excluded above, so pass the banked amount in separately.
+  const bankingHours = Math.abs(
+    (entries ?? [])
+      .filter((e) => e.category === SPECIAL_VACATION_BANKING_CATEGORY)
+      .reduce((sum, e) => sum + Number(e.hours ?? 0), 0)
+  );
+
+  const check = canSubmitDay(dateStr, totalExcludingOvertimeLogged, bankingHours);
   if (!check.ok) {
     return { success: false, error: check.reason };
   }
@@ -220,7 +231,14 @@ export async function submitDayAction(dateStr: string): Promise<SubmitDayResult>
     }
   }
 
-  const totalHours = (entries ?? []).reduce((sum, e) => sum + Number(e.hours ?? 0), 0);
+  // Abeer, 2026-12-02: same exclusion as canSubmitDay's own check above —
+  // Special Vacation Banking is a negative bookkeeping offset, not hours
+  // actually worked, so it must not net into the stored total_hours that
+  // Reports'/Timesheet's "Monthly Total" card and the Submission Log read
+  // back later.
+  const totalHours = (entries ?? [])
+    .filter((e) => e.category !== SPECIAL_VACATION_BANKING_CATEGORY)
+    .reduce((sum, e) => sum + Number(e.hours ?? 0), 0);
   const entriesSnapshot: Record<string, { hours: number; comment: string | null }> = {};
   for (const e of entries ?? []) {
     const key = e.project_id ?? e.category ?? "unknown";

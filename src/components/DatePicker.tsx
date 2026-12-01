@@ -74,17 +74,34 @@ export default function DatePicker({
   const containerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [panelRect, setPanelRect] = useState<{ top: number; left: number } | null>(null);
+  const [panelRect, setPanelRect] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
   const parsedValue = value ? parseISO(value) : undefined;
   const selected = parsedValue && isValid(parsedValue) ? parsedValue : undefined;
   const [calendarMonth, setCalendarMonth] = useState(() => selected ?? new Date());
 
+  // Abeer, 2026-12-02: "fix this card, its not moving properly and not
+  // responsive" — this always opened straight below the trigger with no
+  // regard for how much room was actually there, so inside a tall modal
+  // (e.g. the Leave Balance period-start field, near the very top) the
+  // calendar ran off the bottom of the viewport with no way to reach the
+  // rest of it. Same "flip to whichever side has more room, clamp to a
+  // max height" pattern every other popover in the app already uses
+  // (Select.tsx, MultiSelect.tsx, CompactDateRange.tsx).
   const updatePanelRect = useCallback(() => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     const panelWidth = Math.min(300, window.innerWidth - 16);
+    const desiredHeight = 380; // a DayPicker month grid + caption, roughly fixed
+    const spaceBelow = window.innerHeight - rect.bottom - 16;
+    const spaceAbove = rect.top - 16;
+    const opensAbove = spaceBelow < desiredHeight && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(240, Math.min(desiredHeight, opensAbove ? spaceAbove : spaceBelow));
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - panelWidth - 8));
-    setPanelRect({ top: rect.bottom + 6, left });
+    setPanelRect({
+      top: opensAbove ? Math.max(8, rect.top - maxHeight - 6) : rect.bottom + 6,
+      left,
+      maxHeight,
+    });
   }, []);
 
   useLayoutEffect(() => {
@@ -164,8 +181,14 @@ export default function DatePicker({
             ref={panelRef}
             role="dialog"
             aria-label="Choose date"
-            style={{ position: "fixed", top: panelRect.top, left: panelRect.left, width: "min(300px, calc(100vw - 1rem))" }}
-            className="z-[140] overflow-hidden rounded-xl glass-strong p-2"
+            style={{
+              position: "fixed",
+              top: panelRect.top,
+              left: panelRect.left,
+              width: "min(300px, calc(100vw - 1rem))",
+              maxHeight: panelRect.maxHeight,
+            }}
+            className="z-[140] overflow-y-auto scrollbar-thin rounded-xl glass-strong p-2"
           >
             <DayPicker
               className="date-range-calendar"

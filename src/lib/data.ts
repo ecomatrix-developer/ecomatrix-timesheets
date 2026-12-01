@@ -2,7 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { supabaseAdmin } from "./supabaseAdmin";
 import type { BillingGroup, Client, ContactSubmission, ContactSubmissionMessage, DocumentFolder, EmployeeDocument, LeaveBalance, LeaveRequest, LeaveRequestMessage, LeaveSummary, Project, ProjectScope, PublicUser, Task, User } from "./types";
-import { DEFAULT_ANNUAL_LEAVE_DAYS, DEFAULT_SICK_LEAVE_DAYS, calendarYearForDate, MEDICAL_CERT_FOLDER_NAME } from "./leavePolicy";
+import { calendarYearForDate, MEDICAL_CERT_FOLDER_NAME } from "./leavePolicy";
 import { SALARY_SLIP_FOLDER_NAME, type RecentSalarySlip } from "./salarySlip";
 import { CATEGORIES_FOR_GRID, PRODUCTION_PLAN_ALWAYS_VISIBLE_LEAVE_CATEGORIES } from "./constants";
 
@@ -543,6 +543,49 @@ export async function getLeaveBalanceForEmployee(
   return data as LeaveBalance | null;
 }
 
+// Abeer, 2026-12-02: "add multiple calendar so that a particular user can
+// be assigned different set of leaves for different period" — every
+// period ever assigned to one employee (not just whichever one covers
+// today), so LeaveBalanceModal can show the full list and let a Super
+// Admin add another period alongside the existing ones instead of only
+// ever editing "the current one."
+export async function getLeaveBalancePeriodsForEmployee(employeeId: string): Promise<LeaveBalance[]> {
+  const { data, error } = await supabaseAdmin
+    .from("leave_balances")
+    .select("*")
+    .eq("employee_id", employeeId)
+    .order("period_start", { ascending: false });
+  if (error) {
+    if ((error as { code?: string }).code === "PGRST205") return [];
+    throw error;
+  }
+  return data as LeaveBalance[];
+}
+
+// Abeer, 2026-12-02: "show their period as well like if abeer has 3
+// period then show that" — the admin "Employee Leave Balances" table used
+// to show only each employee's CURRENT (covering today) row; this is
+// every row for every employee, so the table can list past/current/
+// upcoming periods instead of collapsing down to one. Not cached: read
+// right after a save/delete in the same panel, same reasoning as
+// getLeaveSummaryForEmployee.
+export async function getAllLeaveBalancesByEmployee(): Promise<Record<string, LeaveBalance[]>> {
+  const { data, error } = await supabaseAdmin
+    .from("leave_balances")
+    .select("*")
+    .order("employee_id")
+    .order("period_start", { ascending: false });
+  if (error) {
+    if ((error as { code?: string }).code === "PGRST205") return {};
+    throw error;
+  }
+  const result: Record<string, LeaveBalance[]> = {};
+  for (const row of (data ?? []) as LeaveBalance[]) {
+    (result[row.employee_id] ??= []).push(row);
+  }
+  return result;
+}
+
 // Admin list views (Manage Roles, the Leave page's balance-editor panel)
 // — every employee's CURRENT (covering today) assigned balance in one
 // query, keyed by employee_id. An employee missing from the result just
@@ -580,12 +623,17 @@ interface LeaveBalancePeriod {
   sick_total: number;
 }
 
-// Abeer, 2026-11-27: "Instead of financial year - we should call it
-// calendar year 2026... overall it should be jan to dec" — only the
-// DEFAULT (nobody's explicitly assigned this employee a balance yet)
-// period changed; an employee with a real leave_balances row keeps
-// exactly whatever period_start/period_end a Super Admin allotted them,
-// untouched (see getLeaveBalanceForEmployee below).
+// Abeer, 2026-12-02: "if that period is ended their leaves should not be
+// carry forwarded ... since now its december so ideally i should not have
+// any leaves because my period was till 30 nov, so it should show the
+// ones which superadmin added if not then 0" — this used to hand out
+// DEFAULT_ANNUAL_LEAVE_DAYS/DEFAULT_SICK_LEAVE_DAYS (13/8) the instant NO
+// assigned period covered today, which read as a real entitlement rather
+// than "nobody's assigned you one for right now." Totals are 0 until a
+// Super Admin actually assigns a period covering the current date — the
+// period_start/period_end below are still the plain calendar year, purely
+// for the page's own period LABEL and as the window "used" is summed
+// over, not as a fallback allowance.
 function defaultLeaveBalancePeriod(): LeaveBalancePeriod {
   const { start, end, label } = calendarYearForDate();
   return {
@@ -593,8 +641,8 @@ function defaultLeaveBalancePeriod(): LeaveBalancePeriod {
     period_start: start,
     period_end: end,
     isDefaultBalance: true,
-    annual_total: DEFAULT_ANNUAL_LEAVE_DAYS,
-    sick_total: DEFAULT_SICK_LEAVE_DAYS,
+    annual_total: 0,
+    sick_total: 0,
   };
 }
 

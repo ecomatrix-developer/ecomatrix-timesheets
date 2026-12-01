@@ -311,17 +311,17 @@ function requestBadges(r: LeaveRequest) {
 // sick-day threshold with no (fresh) certificate on file; the button
 // greys out and explains why, for ANY new request (not just a sick one),
 // until a certificate is uploaded.
-function SubmitButton({ blocked }: { blocked: boolean }) {
+function SubmitButton({ blocked, blockedLabel }: { blocked: boolean; blockedLabel?: string }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
       disabled={pending || blocked}
-      title={blocked ? "Upload a medical certificate above before submitting a new request." : undefined}
+      title={blocked ? blockedLabel : undefined}
       className="btn-primary inline-flex items-center justify-center gap-2 py-2.5"
     >
       <FaPaperPlane className="h-3.5 w-3.5" />
-      {pending ? "Submitting…" : blocked ? "Upload medical certificate first" : "Submit Request"}
+      {pending ? "Submitting…" : blocked ? (blockedLabel ?? "Submit Request") : "Submit Request"}
     </button>
   );
 }
@@ -740,6 +740,21 @@ export default function LeaveClient({
     const amount = plan.half ? 0.5 : 1;
     typeSummary[plan.leaveType] = (typeSummary[plan.leaveType] ?? 0) + amount;
   }
+
+  // Abeer, 2026-12-01: "if you dont have leaves and you added them in
+  // cart then show a warning there itself and dont allow them to submit"
+  // — previously a request for more annual/sick days than remained was
+  // accepted and silently fell back to Unpaid for the overflow days only
+  // AFTER submit (createLeaveRequestAction's buildSegments). Catch it live
+  // instead, from the same day-by-day picker, before the request ever
+  // reaches the server.
+  const annualRemaining = mySummary ? Math.max(mySummary.annual_total - mySummary.annual_used, 0) : 0;
+  const sickRemaining = mySummary ? Math.max(mySummary.sick_total - mySummary.sick_used, 0) : 0;
+  const annualRequested = typeSummary.annual ?? 0;
+  const sickRequested = typeSummary.sick ?? 0;
+  const annualOverflow = Math.max(annualRequested - annualRemaining, 0);
+  const sickOverflow = Math.max(sickRequested - sickRemaining, 0);
+  const insufficientBalanceBlocksSubmit = annualOverflow > 0 || sickOverflow > 0;
 
   // Abeer, 2026-11-29: "again i requested 8 sick leaves together, the
   // submit button was still there... as soon as its greater 3 then ask
@@ -1224,7 +1239,25 @@ export default function LeaveClient({
                 .join(" · ")}
             </p>
           )}
-          <SubmitButton blocked={certGateBlocksSubmit} />
+          {insufficientBalanceBlocksSubmit && (
+            <p className="text-xs text-red-600 dark:text-red-400 font-medium -mt-1">
+              {annualOverflow > 0 &&
+                `Only ${annualRemaining} annual day${annualRemaining === 1 ? "" : "s"} left — you've selected ${annualRequested}. `}
+              {sickOverflow > 0 &&
+                `Only ${sickRemaining} sick day${sickRemaining === 1 ? "" : "s"} left — you've selected ${sickRequested}. `}
+              Reduce the days above or change the leave type before submitting.
+            </p>
+          )}
+          <SubmitButton
+            blocked={certGateBlocksSubmit || insufficientBalanceBlocksSubmit}
+            blockedLabel={
+              certGateBlocksSubmit
+                ? "Upload medical certificate first"
+                : insufficientBalanceBlocksSubmit
+                  ? "Insufficient leave balance"
+                  : undefined
+            }
+          />
         </form>
 
         {/* Abeer, 2026-11-27: "taking the complete page for the leave msg
@@ -1277,6 +1310,21 @@ export default function LeaveClient({
                         className="shrink-0 p-2 rounded-lg text-red-600 hover:bg-red-500/10 dark:text-red-400 transition-colors"
                       >
                         <FaTimes className="h-3.5 w-3.5" />
+                      </button>
+                      {/* Abeer, 2026-12-01: "add one button of delete leave
+                          as well so that if someone by mistakenly did
+                          something wrong then they can delete that request
+                          as well rather than rejecting" — a mistaken
+                          request shouldn't need an Approve/Reject decision
+                          (and the note that comes with it) just to go away;
+                          same deleteRequest used by Full History below. */}
+                      <button
+                        onClick={() => deleteRequest(r)}
+                        disabled={deletingRequestId === r.id}
+                        title="Delete this request"
+                        className="shrink-0 p-2 rounded-lg text-muted hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-colors disabled:opacity-50"
+                      >
+                        <FaTrash className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   ))

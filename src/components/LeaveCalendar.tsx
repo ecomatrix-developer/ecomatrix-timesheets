@@ -333,7 +333,7 @@ export default function LeaveCalendar({ requests }: { requests: LeaveRequest[] }
           <span key={t} className="flex items-center gap-1.5 text-xs text-muted">
             <span className={`h-2.5 w-2.5 rounded-full ${LEAVE_TYPE_DOT[t]}`} />
             <span className={t.startsWith("special_vacation") ? "" : "capitalize"}>
-              {t === "special_vacation" ? "Special Vacation" : t === "special_vacation_banking" ? "Special Vacation Banking" : t}
+              {t === "special_vacation" ? "Special Vacation Leave day" : t === "special_vacation_banking" ? "Special Vacation Work Day" : t}
             </span>
           </span>
         ))}

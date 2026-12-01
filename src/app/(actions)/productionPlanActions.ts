@@ -10,7 +10,7 @@ import {
 } from "@/lib/data";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sendHtmlEmail } from "@/lib/mailer";
-import { PRODUCTION_PLAN_WEEKLY_CAPACITY } from "@/lib/constants";
+import { categoryDisplayLabel, PRODUCTION_PLAN_WEEKLY_CAPACITY } from "@/lib/constants";
 import { format, parseISO } from "date-fns";
 
 async function requireAdminOrAbove() {
@@ -190,7 +190,7 @@ function rowLabelForEmail(r: ProductionPlanRow): string {
     const tag = [r.project.eco_matrix_number, r.project.client_project_number].filter(Boolean).join(" | ");
     return `${tag ? `${tag} | ` : ""}${r.project.name}`;
   }
-  return r.label ?? "Row";
+  return r.label ? categoryDisplayLabel(r.label) : "Row";
 }
 
 /**

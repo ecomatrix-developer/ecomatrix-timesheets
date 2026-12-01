@@ -14,6 +14,10 @@
 // SYSTEM_MANAGED_CATEGORIES row (below) is grouped at the end instead of
 // interleaved, since CATEGORIES_FOR_GRID's own order IS the grid's row
 // order (see categoryRows in TimesheetGrid.tsx).
+// Abeer, 2026-12-01: "arrange these to display on the timesheet in the
+// provided sequence from top to bottom" — Special Vacation and Special
+// Vacation Banking now sit directly adjacent (Sick Leave moved past both),
+// matching the order shown in the screenshot.
 export const SPECIAL_CATEGORIES = [
   "Training / Research",
   "Overhead",
@@ -22,12 +26,33 @@ export const SPECIAL_CATEGORIES = [
   "Statutory holiday",
   "Annual/Earned Leave",
   "Special Vacation",
-  "Sick Leave",
   "Special Vacation Banking",
+  "Sick Leave",
   "Unpaid Leave",
 ] as const;
 
 export type SpecialCategory = (typeof SPECIAL_CATEGORIES)[number];
+
+/**
+ * Abeer, 2026-12-01: "there is always a confusion around understanding
+ * special vacation, lets rename it to the provided names" — a pure
+ * DISPLAY relabeling. The underlying category string stored in
+ * timesheet_entries.category (and compared against everywhere: the
+ * leavePolicy mapping, submit-day's hour sum, Reports'/exports'
+ * year-to-date figures) stays exactly "Special Vacation"/"Special
+ * Vacation Banking" — renaming the stored value would need a data
+ * migration and touch every `=== "Special Vacation"` comparison in the
+ * codebase for no real benefit. This only changes what the row is
+ * LABELED as wherever it's shown to a person.
+ */
+export const CATEGORY_DISPLAY_LABELS: Record<string, string> = {
+  "Special Vacation": "Special Vacation Leave day",
+  "Special Vacation Banking": "Special Vacation Work Day",
+};
+
+export function categoryDisplayLabel(category: string): string {
+  return CATEGORY_DISPLAY_LABELS[category] ?? category;
+}
 
 export const CATEGORIES_FOR_GRID = [...SPECIAL_CATEGORIES];
 

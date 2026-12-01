@@ -36,7 +36,7 @@ import { MONTH_NAMES } from "@/lib/dateUtils";
 import { toast, confirmToast } from "@/lib/toast";
 import SearchableProjectSelect from "@/components/SearchableProjectSelect";
 import CommentModal, { type CommentRow } from "@/components/CommentModal";
-import { PTO_SINGLE_DAY_CAP, STANDARD_DAILY_HOURS, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
+import { categoryDisplayLabel, PTO_SINGLE_DAY_CAP, STANDARD_DAILY_HOURS, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
 import { FaCommentAlt } from "react-icons/fa";
 
 export interface GridEntryValue {
@@ -206,7 +206,6 @@ export default function TimesheetGrid({
   const debounceTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const [addingProject, setAddingProject] = useState(false);
   const [categoryRowsExpanded, setCategoryRowsExpanded] = useState(false);
-  const [rulesExpanded, setRulesExpanded] = useState(false);
   const [commentTarget, setCommentTarget] = useState<{
     rowKey: string;
     target: CellTarget;
@@ -263,7 +262,7 @@ export default function TimesheetGrid({
       .filter((_, index) => categoryRowsExpanded || index === 0)
       .map((c) => ({
       key: `c:${c}`,
-      label: c,
+      label: categoryDisplayLabel(c),
       target: { projectId: null, category: c },
     }));
     return [...projectRows, ...categoryRows];
@@ -694,39 +693,53 @@ export default function TimesheetGrid({
         </div>
       </div>
 
-      {/* 2. Timesheet Rules Box - Collapsible on Hover / Click at Top */}
+      {/* 2. Timesheet Rules Box — Abeer, 2026-12-01: "make it static" (was
+          collapsible on hover/click); always expanded now, content
+          replaced with the updated rules wording. */}
       {!readOnly && (
-        <div
-          onMouseEnter={() => setRulesExpanded(true)}
-          onMouseLeave={() => setRulesExpanded(false)}
-          onClick={() => setRulesExpanded((prev) => !prev)}
-          className="rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-sky-900 shadow-xs cursor-pointer transition-all duration-300 hover:shadow-md dark:border-sky-800/50 dark:bg-sky-950/40 dark:text-sky-100"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-base">💡</span>
-              <h6 className="font-semibold text-sm">Timesheet Rules</h6>
-            </div>
-            <span className="text-xs font-medium text-sky-700 bg-sky-100/80 px-2.5 py-1 rounded-full border border-sky-200 flex items-center gap-1 dark:text-sky-200 dark:bg-sky-900/50 dark:border-sky-800/50">
-              {rulesExpanded ? "Click/Hover to collapse ▲" : "Hover or click to view rules (7) ▼"}
-            </span>
+        <div className="rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-sky-900 shadow-xs dark:border-sky-800/50 dark:bg-sky-950/40 dark:text-sky-100">
+          <div className="flex items-center gap-2">
+            <span className="text-base">💡</span>
+            <h6 className="font-semibold text-sm">Timesheet Rules</h6>
           </div>
 
-          <div
-            className={`transition-all duration-300 ease-in-out overflow-hidden ${
-              rulesExpanded ? "max-h-96 opacity-100 mt-3 pt-2 border-t border-sky-200/60 dark:border-sky-800/40" : "max-h-0 opacity-0 mt-0"
-            }`}
-          >
-            <ul className="text-xs space-y-1 list-disc pl-4 text-sky-950 dark:text-sky-100">
-              <li>Each day should total to 7.75 hrs (excludes 45 minutes lunch break)</li>
-              <li>If you are coming late or taking personal time off, input those hours for that day under &apos;PTO&apos;</li>
-              <li>When you are banking that time on another day, put it as negative time under &apos;PTO BANKING&apos;</li>
-              <li>PTO banking needs additional time to be spent on project, add that as overtime for the project you work on that day</li>
-              <li>Overhead will only be filled for events like power cut off, birthday celebrations, any other similar event</li>
-              <li>If working overtime for a project on a particular day, input your hours as 7.75 + additional hours</li>
-              <li>Please add a comment for anything which should be commented</li>
-            </ul>
-          </div>
+          <ul className="text-xs space-y-1.5 list-disc pl-4 mt-2.5 pt-2.5 border-t border-sky-200/60 dark:border-sky-800/40 text-sky-950 dark:text-sky-100">
+            <li>
+              Log <strong>7.75 hours</strong> every weekday, not counting the 45-minute lunch. You can&apos;t submit a
+              day until it reaches 7.75.
+            </li>
+            <li>
+              Enter time in <strong>15-minute steps</strong> (0.25, 0.5, 0.75).
+            </li>
+            <li>
+              <strong>Late arrival or personal time off:</strong> log those hours as <strong>PTO</strong> for that
+              day.
+            </li>
+            <li>
+              <strong>Making up PTO later:</strong> on the day you make it up, log the extra hours on your project
+              as usual, and enter the same hours as a <strong>negative</strong> under <strong>PTO Banking</strong>.
+            </li>
+            <li>
+              <strong>Overtime:</strong> log the full day on the project (for example 7.75 + 2 = 9.75). Any hours on
+              a Saturday or Sunday count as overtime.
+            </li>
+            <li>
+              <strong>Leave:</strong> use the matching category (Earned Leave, Sick Leave or Statutory Holiday), and
+              apply for it on the Leave page as well.
+            </li>
+            <li>
+              <strong>Overhead</strong> is only for office-wide interruptions like a power cut or a celebration. Use{" "}
+              <strong>Training / Research</strong> for learning time.
+            </li>
+            <li>
+              <strong>Comments are mandatory</strong> on every project row. Say what you worked on, and keep the
+              breakdown matching the hours.
+            </li>
+            <li>
+              <strong>Submit daily.</strong> A submitted day is locked, so check it before you submit. If you need a
+              correction, ask Anup.
+            </li>
+          </ul>
         </div>
       )}
 
@@ -779,11 +792,11 @@ export default function TimesheetGrid({
           <div className="grid grid-cols-3 text-center gap-1">
             <div>
               <p className="text-base font-bold text-amber-500">{specialVacationHours.toFixed(2)}h</p>
-              <p className="text-[10px] text-muted mt-1 leading-tight">Special Vac. (Year)</p>
+              <p className="text-[10px] text-muted mt-1 leading-tight">Leave Day (Year)</p>
             </div>
             <div>
               <p className="text-base font-bold text-amber-500">{specialVacationBankedHours.toFixed(2)}h</p>
-              <p className="text-[10px] text-muted mt-1 leading-tight">Banked (Year)</p>
+              <p className="text-[10px] text-muted mt-1 leading-tight">Work Day (Year)</p>
             </div>
             <div>
               <p className="text-base font-bold text-amber-500">{specialVacationTotal.toFixed(2)}h</p>

@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getAllUsers, getAllProjects, toProjectMap } from "@/lib/data";
 import { getDateInfoForMonth, todayYearMonth } from "@/lib/dateUtils";
 import { computeDailyOvertime, computePtoTotal, mergeGridEntryCell } from "@/lib/timesheetMath";
-import { PAGE_SIZE } from "@/lib/constants";
+import { categoryDisplayLabel, PAGE_SIZE } from "@/lib/constants";
 import type { Project, TimesheetEntry } from "@/lib/types";
 import PageTransition from "@/components/PageTransition";
 import ReportsClient from "./ReportsClient";
@@ -204,7 +204,7 @@ export default async function ReportsPage({
         const p = projectMap[key.slice(2)];
         allProjectTotals.push({ label: p ? `${p.client_name} — ${p.name}` : "Unknown project", hours });
       } else {
-        allProjectTotals.push({ label: key.slice(2), hours });
+        allProjectTotals.push({ label: categoryDisplayLabel(key.slice(2)), hours });
       }
     }
     allProjectTotals.sort((a, b) => b.hours - a.hours);

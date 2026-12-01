@@ -3,6 +3,7 @@ import { supabaseAdmin } from "./supabaseAdmin";
 import { getAllProjects, toProjectMap } from "./data";
 import { getDateInfoForMonth, MONTH_NAMES } from "./dateUtils";
 import { computeDailyOvertime, computePtoTotal, mergeGridEntryCell } from "./timesheetMath";
+import { categoryDisplayLabel } from "./constants";
 import type { PublicUser, TimesheetEntry } from "./types";
 
 export interface ReportExportRow {
@@ -103,7 +104,7 @@ export async function buildEmployeeReportExportData(
         ? projectMap[e.project_id]
           ? `${projectMap[e.project_id].client_name} — ${projectMap[e.project_id].name}`
           : "Unknown project"
-        : e.category ?? "";
+        : categoryDisplayLabel(e.category ?? "");
       row = { key, label, hoursByDate: {}, total: 0 };
       rowMap.set(key, row);
     }

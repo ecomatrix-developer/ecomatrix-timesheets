@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { getAllProjects, getAllUsers, toProjectMap } from "./data";
-import { CATEGORIES_FOR_GRID } from "./constants";
+import { categoryDisplayLabel, CATEGORIES_FOR_GRID } from "./constants";
 import { computeDailyOvertime, computeDailyRegular } from "./timesheetMath";
 import type { Project, PublicUser, TimesheetEntry } from "./types";
 
@@ -85,7 +85,7 @@ export function buildGridFromEntries(
       hoursByDate[d] = h;
       total += h;
     }
-    if (total > 0) rows.push({ label: cat, hoursByDate, total });
+    if (total > 0) rows.push({ label: categoryDisplayLabel(cat), hoursByDate, total });
   }
 
   const dailyTotals: Record<string, number> = {};

@@ -183,8 +183,8 @@ export default function LeaveOverviewClient({
             <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-muted">
               <tr>
                 <th className="px-4 py-2.5">Employee</th>
-                <th className="px-4 py-2.5">Special Vacation Banked Dates</th>
-                <th className="px-4 py-2.5">Special Vacation Used Dates</th>
+                <th className="px-4 py-2.5">Special Vacation Work Day Dates</th>
+                <th className="px-4 py-2.5">Special Vacation Leave day Dates</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">

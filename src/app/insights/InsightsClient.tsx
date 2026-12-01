@@ -21,7 +21,7 @@ import { FaChartPie, FaUndo } from "react-icons/fa";
 import MultiSelect from "@/components/MultiSelect";
 import CompactDateRange from "./CompactDateRange";
 import { getPresetDateRange, getDateBuckets, type DateRange } from "@/lib/dateRange";
-import { PROJECT_STATUSES, SPECIAL_CATEGORIES } from "@/lib/constants";
+import { categoryDisplayLabel, PROJECT_STATUSES, SPECIAL_CATEGORIES } from "@/lib/constants";
 import { RETIRED_SCOPE_NAMES } from "@/lib/projectCategories";
 import { TASK_NAME_TO_BUCKET } from "@/lib/taxonomy";
 import type { Project, ProjectScope } from "@/lib/types";
@@ -165,7 +165,7 @@ function buildLeaveBreakdown(entries: RawEntry[]): Point[] {
     totals.set(e.category, (totals.get(e.category) ?? 0) + Number(e.hours ?? 0));
   }
   return [...totals.entries()]
-    .map(([name, hours]) => ({ name, hours: round2(hours) }))
+    .map(([name, hours]) => ({ name: categoryDisplayLabel(name), hours: round2(hours) }))
     .sort((a, b) => b.hours - a.hours);
 }
 

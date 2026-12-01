@@ -16,7 +16,7 @@ import {
   finalizeProductionPlanAction,
 } from "@/app/(actions)/productionPlanActions";
 import { getDateInfoForMonth, todayYearMonth } from "@/lib/dateUtils";
-import { PRODUCTION_PLAN_WEEKLY_CAPACITY, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
+import { categoryDisplayLabel, PRODUCTION_PLAN_WEEKLY_CAPACITY, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
 import type { ProductionPlanWeek, ProductionPlanRow } from "@/lib/data";
 import type { Project, PublicUser } from "@/lib/types";
 
@@ -195,7 +195,7 @@ export default function ProductionPlanningClient({
       const tag = [r.project.eco_matrix_number, r.project.client_project_number].filter(Boolean).join(" | ");
       return `${tag ? `${tag} | ` : ""}${r.project.name}`;
     }
-    return r.label ?? "Row";
+    return r.label ? categoryDisplayLabel(r.label) : "Row";
   }
 
   function rowTotal(r: ProductionPlanRow): number {
@@ -250,8 +250,9 @@ export default function ProductionPlanningClient({
         </div>
         <p className="hidden sm:block text-xs text-muted mb-1.5">
           Live from everyone&apos;s own Timesheet grid. Most categories drop off once a day is submitted — Annual/Earned
-          Leave, Special Vacation, Sick Leave, Special Vacation Banking and Unpaid Leave stay visible either way. Click
-          Edit to override any cell for planning purposes only; it never changes an employee&apos;s own timesheet.
+          Leave, Special Vacation Leave day, Sick Leave, Special Vacation Work Day and Unpaid Leave stay visible
+          either way. Click Edit to override any cell for planning purposes only; it never changes an employee&apos;s
+          own timesheet.
         </p>
 
         {loading || !week ? (

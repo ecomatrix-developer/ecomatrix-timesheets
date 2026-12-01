@@ -77,12 +77,17 @@ import type { CompOffSummaryRow } from "@/lib/data";
 // special vacation leave [using a banked day]" — two more types added to
 // the picker; like every other type here, can be full or half day via
 // the same toggle.
+// Abeer, 2026-12-01: "fix that naming in the leave request form as well
+// ... map it according in the timesheets" — same rename and order as the
+// Timesheet grid's two rows (categoryDisplayLabel in lib/constants.ts):
+// Special Vacation (Leave day) before Special Vacation Banking (Work Day).
+// The underlying LeaveType values stay unchanged — only the label/order.
 const LEAVE_TYPE_OPTIONS: { value: LeaveType; label: string }[] = [
   { value: "annual", label: "Annual" },
   { value: "sick", label: "Sick" },
   { value: "unpaid", label: "Unpaid" },
-  { value: "special_vacation_banking", label: "Special Vacation Banking" },
-  { value: "special_vacation", label: "Special Vacation" },
+  { value: "special_vacation", label: "Special Vacation Leave day" },
+  { value: "special_vacation_banking", label: "Special Vacation Work Day" },
 ];
 // Covers every LeaveType, not just the ones offered on the form, so old
 // historical "casual"/"other" rows still render a real word instead of
@@ -93,8 +98,8 @@ const LEAVE_TYPE_LABEL: Record<string, string> = {
   unpaid: "Unpaid",
   casual: "Casual",
   other: "Other",
-  special_vacation_banking: "Special Vacation Banking",
-  special_vacation: "Special Vacation",
+  special_vacation: "Special Vacation Leave day",
+  special_vacation_banking: "Special Vacation Work Day",
   statutory_holiday: "Statutory Holiday",
 };
 
@@ -896,13 +901,13 @@ export default function LeaveClient({
             <MetricCard icon={<FaMoneyBillWave />} label="Unpaid" used={mySummary.unpaid_used} accent="bg-gray-500" />
             <MetricCard
               icon={<FaExchangeAlt />}
-              label="Special Vacation Banked"
+              label="Special Vacation Work Day"
               used={mySummary.special_vacation_banked}
               accent="bg-amber-500"
             />
             <MetricCard
               icon={<FaExchangeAlt />}
-              label="Special Vacation Used"
+              label="Special Vacation Leave day"
               used={mySummary.special_vacation_used}
               accent="bg-indigo-500"
             />
@@ -1403,8 +1408,8 @@ export default function LeaveClient({
               <thead className="bg-black/5 dark:bg-white/5 text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-4 py-2.5">Employee</th>
-                  <th className="px-4 py-2.5">Special Vacation Banked Dates</th>
-                  <th className="px-4 py-2.5">Special Vacation Used Dates</th>
+                  <th className="px-4 py-2.5">Special Vacation Work Day Dates</th>
+                  <th className="px-4 py-2.5">Special Vacation Leave day Dates</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[color:var(--glass-border)]">

@@ -15,7 +15,7 @@ import Select from "@/components/Select";
 import { PAGE_SIZE } from "@/lib/constants";
 import { MONTH_NAMES } from "@/lib/dateUtils";
 import { toast } from "@/lib/toast";
-import { FaDownload, FaUserCheck } from "react-icons/fa";
+import { FaDownload, FaFileExcel, FaUserCheck } from "react-icons/fa";
 
 interface GridData {
   dateInfo: DateInfo[];
@@ -76,9 +76,14 @@ export default function ReportsClient({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const selectedEmployee = employees.find((e) => e.username === selectedUsername);
-  const reportStartDate = `${year}-${String(month).padStart(2, "0")}-01`;
-  const reportLastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const reportEndDate = `${year}-${String(month).padStart(2, "0")}-${String(reportLastDay).padStart(2, "0")}`;
+  // Abeer, 2026-12-01: "make sure the above export button works like when
+  // selected employee for the reports view then only export as csv and
+  // exports as excel should appear" — both exports are per-employee (the
+  // grid, metric cards, and full Project Summary for exactly this
+  // employee+month), so neither makes sense until someone's picked.
+  const exportParams = selectedEmployee
+    ? new URLSearchParams({ employee: selectedUsername, month: String(month), year: String(year) }).toString()
+    : "";
 
   // Changing employee/month/year resets both lists back to page 1 — the
   // new filter combination may have far fewer pages than before.
@@ -180,12 +185,22 @@ export default function ReportsClient({
     <div className="w-full">
       <div className="mb-6 flex flex-col gap-4 border-b border-[color:var(--glass-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold">Reports &amp; Analytics</h1>
-        <a
-          href={`/api/export/csv?${new URLSearchParams({ dateFrom: reportStartDate, dateTo: reportEndDate }).toString()}`}
-          className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm"
-        >
-          <FaDownload className="h-3 w-3" /> Export CSV
-        </a>
+        {selectedEmployee && (
+          <div className="flex items-center gap-2">
+            <a
+              href={`/api/export/reports/csv?${exportParams}`}
+              className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm"
+            >
+              <FaDownload className="h-3 w-3" /> Export CSV
+            </a>
+            <a
+              href={`/api/export/reports/excel?${exportParams}`}
+              className="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm"
+            >
+              <FaFileExcel className="h-3 w-3" /> Export Excel
+            </a>
+          </div>
+        )}
       </div>
 
       <div className="glass p-4 mb-6 flex flex-col gap-3 sm:flex-row sm:items-end">

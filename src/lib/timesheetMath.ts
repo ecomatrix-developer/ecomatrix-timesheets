@@ -42,6 +42,29 @@ export function hasCommentMismatch(hours: number, comment: string | null | undef
   return total !== null && Math.abs(hours - total) > 0.001;
 }
 
+/**
+ * Folds one raw timesheet_entries row into a date/row-keyed grid cell,
+ * summing hours rather than overwriting — mirrors the same fix already
+ * applied to PivotedEmployeeGrid and reportData.ts. Under normal editing
+ * there's at most one row per (employee, date, project-or-category) via
+ * updateTimesheetCellAction's select-then-update/insert pattern, but older
+ * migrated data can still carry more than one raw row for the same cell;
+ * a plain `=` assignment there silently drops every row but the last one
+ * processed, showing a blank or short-handed cell on a date that
+ * genuinely has hours. Abeer, 2026-12-01: "why its showing some of the
+ * dates as blank because it should have shown the hours."
+ */
+export function mergeGridEntryCell<T extends { hours: number; comment: string }>(
+  prev: T | undefined,
+  hours: number,
+  comment: string
+): { hours: number; comment: string } {
+  return {
+    hours: (prev?.hours ?? 0) + hours,
+    comment: prev?.comment ? (comment ? `${prev.comment}; ${comment}` : prev.comment) : comment,
+  };
+}
+
 /** "Regular" (non-overtime) portion of a day's hours, used in PDF grids. */
 export function computeDailyRegular(dateStr: string, totalHours: number): number {
   if (isWeekend(dateStr)) return 0;

@@ -321,7 +321,7 @@ function PivotedEmployeeGrid({
   entries: { employee: string; date: string; hours: number }[];
 }) {
   const employeeData: Record<string, { hoursByDate: Record<string, number>; total: number }> = {};
-  const dateSet = new Set<string>();
+  const dateTotals = new Map<string, number>();
 
   for (const e of entries) {
     employeeData[e.employee] ??= { hoursByDate: {}, total: 0 };
@@ -333,10 +333,18 @@ function PivotedEmployeeGrid({
     // between the visible per-day cells and the row's own Total.
     employeeData[e.employee].hoursByDate[e.date] = (employeeData[e.employee].hoursByDate[e.date] ?? 0) + e.hours;
     employeeData[e.employee].total += e.hours;
-    dateSet.add(e.date);
+    dateTotals.set(e.date, (dateTotals.get(e.date) ?? 0) + e.hours);
   }
 
-  const sortedDates = [...dateSet].sort();
+  // Abeer, 2026-12-01: "why its showing some of the dates as blank because
+  // it should have shown the hours" — this API returns EVERY raw entry for
+  // the project, all employees/all time, including 0-hour placeholder rows
+  // (added the moment a project row is picked on the Timesheet page,
+  // before any hours are typed, or left behind after a cell is cleared
+  // back to 0). A date whose only rows are such placeholders has nothing
+  // to show for ANY employee — a column that's entirely blank is pure
+  // noise, not a hidden real value, so it's dropped instead of rendered.
+  const sortedDates = [...dateTotals.keys()].filter((d) => (dateTotals.get(d) ?? 0) > 0).sort();
   const sortedEmployees = Object.keys(employeeData).sort();
 
   return (
@@ -344,7 +352,11 @@ function PivotedEmployeeGrid({
       <table className="w-full text-xs border-collapse">
         <thead>
           <tr className="border-b border-gray-200">
-            <th className="text-left py-1.5 pr-2">Employee</th>
+            {/* Abeer, 2026-12-01: "lock the name of the employee because
+                when we scroll horizontally it moves the emp names so
+                difficult to understand who is what" — pinned so the
+                employee column stays put while the date columns scroll. */}
+            <th className="sticky left-0 z-10 bg-[var(--background)] text-left py-1.5 pr-2 pl-1">Employee</th>
             {sortedDates.map((d) => (
               <th key={d} className="py-1.5 px-1.5 text-center whitespace-nowrap">
                 {d}
@@ -356,7 +368,7 @@ function PivotedEmployeeGrid({
         <tbody>
           {sortedEmployees.map((emp) => (
             <tr key={emp} className="border-b border-gray-100">
-              <td className="py-1.5 pr-2 font-medium whitespace-nowrap">{emp}</td>
+              <td className="sticky left-0 z-10 bg-[var(--background)] py-1.5 pr-2 pl-1 font-medium whitespace-nowrap">{emp}</td>
               {sortedDates.map((d) => (
                 <td key={d} className="py-1.5 px-1.5 text-center">
                   {/* Abeer, 2026-11-23: a 0.00 cell (a day logged with no

@@ -3,7 +3,7 @@ import { getSession, isSuperAdminOnly } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getAllUsers, getAllProjects, toProjectMap } from "@/lib/data";
 import { getDateInfoForMonth, todayYearMonth } from "@/lib/dateUtils";
-import { computeDailyOvertime, computePtoTotal } from "@/lib/timesheetMath";
+import { computeDailyOvertime, computePtoTotal, mergeGridEntryCell } from "@/lib/timesheetMath";
 import { PAGE_SIZE } from "@/lib/constants";
 import type { Project, TimesheetEntry } from "@/lib/types";
 import PageTransition from "@/components/PageTransition";
@@ -232,12 +232,10 @@ export default async function ReportsPage({
     for (const e of allEntries ?? []) {
       const rowKey = e.project_id ? `p:${e.project_id}` : `c:${e.category}`;
       entriesByDate[e.entry_date] ??= {};
-      entriesByDate[e.entry_date][rowKey] = {
-        hours: Number(e.hours ?? 0),
-        comment: e.comment ?? "",
-      };
+      const hours = Number(e.hours ?? 0);
+      entriesByDate[e.entry_date][rowKey] = mergeGridEntryCell(entriesByDate[e.entry_date][rowKey], hours, e.comment ?? "");
       if (e.project_id) projectIdsWithEntries.add(e.project_id);
-      if (e.category) byCategoryTotals[e.category] = (byCategoryTotals[e.category] ?? 0) + Number(e.hours ?? 0);
+      if (e.category) byCategoryTotals[e.category] = (byCategoryTotals[e.category] ?? 0) + hours;
     }
 
     const ptoSummary = computePtoTotal(byCategoryTotals);

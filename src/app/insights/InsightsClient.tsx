@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   BarChart,
@@ -18,12 +18,13 @@ import {
   Legend,
 } from "recharts";
 import { FaChartPie, FaUndo } from "react-icons/fa";
-import Select from "@/components/Select";
+import MultiSelect from "@/components/MultiSelect";
 import CompactDateRange from "./CompactDateRange";
 import { getPresetDateRange, getDateBuckets, type DateRange } from "@/lib/dateRange";
-import { SPECIAL_CATEGORIES } from "@/lib/constants";
+import { PROJECT_STATUSES, SPECIAL_CATEGORIES } from "@/lib/constants";
+import { RETIRED_SCOPE_NAMES } from "@/lib/projectCategories";
 import { TASK_NAME_TO_BUCKET } from "@/lib/taxonomy";
-import type { Project } from "@/lib/types";
+import type { Project, ProjectScope } from "@/lib/types";
 
 const PALETTE = [
   "#8b5cf6",
@@ -193,11 +194,11 @@ function buildTrend(entries: RawEntry[], range: DateRange): Point[] {
   });
 }
 
-function buildProjectStatus(projects: Project[], projectId: string, clientName: string): Point[] {
+function buildProjectStatus(projects: Project[], projectId: string, clientNames: string[]): Point[] {
   const totals = new Map<string, number>();
   for (const p of projects) {
     if (projectId !== "all" && p.id !== projectId) continue;
-    if (clientName !== "all" && p.client_name !== clientName) continue;
+    if (clientNames.length > 0 && !clientNames.includes(p.client_name)) continue;
     totals.set(p.status, (totals.get(p.status) ?? 0) + 1);
   }
   return [...totals.entries()].map(([name, value]) => ({ name, hours: value }));
@@ -259,10 +260,14 @@ export default function InsightsClient({
   entries,
   projects,
   employees,
+  scopes,
+  scopeNamesByProject,
 }: {
   entries: RawEntry[];
   projects: Project[];
   employees: { id: string; name: string }[];
+  scopes: ProjectScope[];
+  scopeNamesByProject: Record<string, string[]>;
 }) {
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const employeeNameById = useMemo(() => new Map(employees.map((e) => [e.id, e.name])), [employees]);
@@ -270,28 +275,72 @@ export default function InsightsClient({
     () => [...new Set(projects.map((p) => p.client_name))].sort((a, b) => a.localeCompare(b)),
     [projects]
   );
+  // Same live, full project_scopes catalog the Projects page's own filter
+  // pills use (not the fixed create/edit CATEGORY_OPTIONS list) — includes
+  // any scope beyond Energy/BIM/Marketing & BD (e.g. "Shop Drawings"), and
+  // the two retired BIM - Revit/BIM - CAD scopes are hidden the same way.
+  const scopePills = useMemo(
+    () => scopes.filter((s) => !RETIRED_SCOPE_NAMES.has(s.name)),
+    [scopes]
+  );
 
-  const [employeeId, setEmployeeId] = useState("all");
+  const [employeeIds, setEmployeeIds] = useState<string[]>([]);
+  const [clientNames, setClientNames] = useState<string[]>([]);
   const [projectId, setProjectId] = useState("all");
-  const [clientName, setClientName] = useState("all");
+  const [projectStatusFilter, setProjectStatusFilter] = useState<string[]>([]);
+  const [projectScopeFilter, setProjectScopeFilter] = useState<string[]>([]);
   const [globalRange, setGlobalRange] = useState<DateRange>(() => getPresetDateRange("3m"));
   const [overrides, setOverrides] = useState<Partial<Record<CardId, DateRange>>>({});
 
-  const scopeFiltersActive = projectId !== "all" || clientName !== "all";
+  // Abeer, 2026-12-01: "based on that when we select the client it will
+  // show all the projects of that particular client itself" / "add these
+  // all filters there for the project selection ... so that we can search
+  // properly" — the Project dropdown's own option list is narrowed by
+  // client, status, and category/scope together (on top of the search box
+  // built into the dropdown itself), same filter set as the standalone
+  // Projects page. Once a project no longer matches, its selection no
+  // longer makes sense and falls back to "all projects" rather than
+  // silently keeping a now-hidden option selected.
+  const projectOptions = useMemo(() => {
+    let scoped = projects;
+    if (clientNames.length > 0) scoped = scoped.filter((p) => clientNames.includes(p.client_name));
+    if (projectStatusFilter.length > 0) scoped = scoped.filter((p) => projectStatusFilter.includes(p.status));
+    if (projectScopeFilter.length > 0) {
+      scoped = scoped.filter((p) => {
+        const names = scopeNamesByProject[p.id] ?? [];
+        return names.length > 0 ? names.some((n) => projectScopeFilter.includes(n)) : false;
+      });
+    }
+    return scoped.map((p) => ({ value: p.id, label: p.name }));
+  }, [projects, clientNames, projectStatusFilter, projectScopeFilter, scopeNamesByProject]);
+  useEffect(() => {
+    if (projectId === "all") return;
+    if (!projectOptions.some((o) => o.value === projectId)) setProjectId("all");
+  }, [projectOptions, projectId]);
+
+  function toggleProjectStatus(status: string) {
+    setProjectStatusFilter((prev) => (prev.includes(status) ? prev.filter((s) => s !== status) : [...prev, status]));
+  }
+  function toggleProjectScope(name: string) {
+    setProjectScopeFilter((prev) => (prev.includes(name) ? prev.filter((s) => s !== name) : [...prev, name]));
+  }
+
+  const scopeFiltersActive = projectId !== "all" || clientNames.length > 0;
 
   const filterByRange = useCallback(
     (range: DateRange) =>
       entries.filter((e) => {
         if (e.entry_date < range.from || e.entry_date > range.to) return false;
-        if (employeeId !== "all" && e.employee_id !== employeeId) return false;
+        if (employeeIds.length > 0 && !employeeIds.includes(e.employee_id)) return false;
         if (projectId !== "all" && e.project_id !== projectId) return false;
-        if (clientName !== "all") {
+        if (clientNames.length > 0) {
           if (!e.project_id) return false;
-          if (projectById.get(e.project_id)?.client_name !== clientName) return false;
+          const client = projectById.get(e.project_id)?.client_name;
+          if (!client || !clientNames.includes(client)) return false;
         }
         return true;
       }),
-    [entries, employeeId, projectId, clientName, projectById]
+    [entries, employeeIds, projectId, clientNames, projectById]
   );
 
   const rangeFor = useCallback(
@@ -326,7 +375,7 @@ export default function InsightsClient({
   const leaveData = useMemo(() => buildLeaveBreakdown(leaveEntries), [leaveEntries]);
   const billableData = useMemo(() => buildBillableSplit(billableEntries), [billableEntries]);
   const trendData = useMemo(() => buildTrend(trendEntries, rangeFor("trend")), [trendEntries, rangeFor]);
-  const statusData = useMemo(() => buildProjectStatus(projects, projectId, clientName), [projects, projectId, clientName]);
+  const statusData = useMemo(() => buildProjectStatus(projects, projectId, clientNames), [projects, projectId, clientNames]);
 
   const tooltipStyleLight = {
     background: "#ffffff",
@@ -349,28 +398,92 @@ export default function InsightsClient({
         </h1>
 
         <div className="glass p-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:flex-wrap">
-          <div className="w-full sm:w-52">
+          <div className="w-full sm:w-56">
             <label className="text-xs text-muted block mb-1">Employee</label>
-            <Select
-              value={employeeId}
-              onChange={setEmployeeId}
-              options={[{ value: "all", label: "All Employees" }, ...employees.map((e) => ({ value: e.id, label: e.name }))]}
+            <MultiSelect
+              selected={employeeIds}
+              onChange={setEmployeeIds}
+              placeholder="All Employees"
+              searchPlaceholder="Search employees…"
+              options={employees.map((e) => ({ value: e.id, label: e.name }))}
             />
           </div>
-          <div className="w-full sm:w-52">
-            <label className="text-xs text-muted block mb-1">Project</label>
-            <Select
-              value={projectId}
-              onChange={setProjectId}
-              options={[{ value: "all", label: "All Projects" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
-            />
-          </div>
-          <div className="w-full sm:w-44">
+          {/* Abeer, 2026-12-01: "make sure the second option is client so
+              that based on that when we select the client it will show
+              all the projects of that particular client itself" */}
+          <div className="w-full sm:w-48">
             <label className="text-xs text-muted block mb-1">Client</label>
-            <Select
-              value={clientName}
-              onChange={setClientName}
-              options={[{ value: "all", label: "All Clients" }, ...clients.map((c) => ({ value: c, label: c }))]}
+            <MultiSelect
+              selected={clientNames}
+              onChange={setClientNames}
+              placeholder="All Clients"
+              searchPlaceholder="Search clients…"
+              options={clients.map((c) => ({ value: c, label: c }))}
+            />
+          </div>
+          <div className="w-full sm:w-56">
+            <label className="text-xs text-muted block mb-1">Project</label>
+            {/* Abeer, 2026-12-01: "give the filters there itself so that we
+                can select the list from there itself" — Status/Category
+                narrowing lives inside this same dropdown panel (above the
+                option list), not as a separate panel elsewhere. */}
+            <MultiSelect
+              selected={projectId === "all" ? [] : [projectId]}
+              onChange={(next) => setProjectId(next[0] ?? "all")}
+              placeholder="All Projects"
+              searchPlaceholder="Search projects…"
+              multiple={false}
+              options={projectOptions}
+              extraFilters={
+                <div className="space-y-2">
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wide text-muted font-semibold">Status</span>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {PROJECT_STATUSES.map((status) => {
+                        const active = projectStatusFilter.includes(status);
+                        return (
+                          <button
+                            key={status}
+                            type="button"
+                            onClick={() => toggleProjectStatus(status)}
+                            className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
+                              active
+                                ? "bg-accent/10 text-accent border-accent/30"
+                                : "border-[color:var(--glass-border)] text-muted hover:text-foreground hover:bg-accent/10"
+                            }`}
+                          >
+                            {status}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  {scopePills.length > 0 && (
+                    <div>
+                      <span className="text-[10px] uppercase tracking-wide text-muted font-semibold">Category</span>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {scopePills.map((s) => {
+                          const active = projectScopeFilter.includes(s.name);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => toggleProjectScope(s.name)}
+                              className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
+                                active
+                                  ? "bg-accent/10 text-accent border-accent/30"
+                                  : "border-[color:var(--glass-border)] text-muted hover:text-foreground hover:bg-accent/10"
+                              }`}
+                            >
+                              {s.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              }
             />
           </div>
           <div className="w-full sm:w-auto">

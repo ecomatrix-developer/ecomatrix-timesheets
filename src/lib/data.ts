@@ -77,6 +77,21 @@ export async function getProductionPlanEligibleEmployees(): Promise<PublicUser[]
   );
 }
 
+/**
+ * Abeer, 2026-12-01: "in employee list include all such as admins and
+ * superadmins and all users, but yeah remove accountant and Arti Rathi
+ * from there" — Insights' Employee filter. Unlike
+ * getProductionPlanEligibleEmployees above, consultants and "Admin User"
+ * stay in (never asked to be excluded here) — only the accountant
+ * user_type and the one named account are dropped.
+ */
+const INSIGHTS_EXCLUDED_NAMES = new Set(["Arti Rathi"]);
+
+export async function getInsightsEligibleEmployees(): Promise<PublicUser[]> {
+  const users = await getAllUsersWithRoles();
+  return users.filter((u) => u.user_type !== "accountant" && !INSIGHTS_EXCLUDED_NAMES.has(u.name));
+}
+
 // Same super_admin/admin resolution isSuperAdminOnly()/isAdminOrAbove() use
 // for a session, applied to a plain user row instead — access_level is
 // NULL for anyone not yet migrated onto the v3 role model, in which case

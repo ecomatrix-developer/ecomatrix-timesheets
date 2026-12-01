@@ -2,10 +2,10 @@ import { redirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import { getSession, isSuperAdminOnly } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { getAllProjects, getAllUsers } from "@/lib/data";
+import { getAllProjects, getAllProjectScopes, getInsightsEligibleEmployees } from "@/lib/data";
 import PageTransition from "@/components/PageTransition";
 import InsightsClient from "./InsightsClient";
-import type { Project, PublicUser } from "@/lib/types";
+import type { Project, ProjectScope } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -95,29 +95,61 @@ async function getAllSubmittedDaysForInsights(): Promise<Set<string>> {
   return keys;
 }
 
+/**
+ * All project_scope_links across every project (not paginated — Insights
+ * loads every project up front) keyed by project id, mirroring the
+ * Projects page's own scopeNamesByProject lookup. Swallows a missing-table
+ * error the same way that page does, so this still works untouched before
+ * supabase_patch_9 has run.
+ */
+async function getAllProjectScopeNames(): Promise<Record<string, string[]>> {
+  const scopeNamesByProject: Record<string, string[]> = {};
+  try {
+    const { data: links, error } = await supabaseAdmin
+      .from("project_scope_links")
+      .select("project_id, project_scopes(name)");
+    if (error) throw error;
+    for (const l of (links ?? []) as unknown as {
+      project_id: string;
+      project_scopes: { name: string } | { name: string }[] | null;
+    }[]) {
+      const embedded = l.project_scopes;
+      const name = Array.isArray(embedded) ? embedded[0]?.name : embedded?.name;
+      if (!name) continue;
+      (scopeNamesByProject[l.project_id] ??= []).push(name);
+    }
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code !== "PGRST205") throw err;
+  }
+  return scopeNamesByProject;
+}
+
 // Abeer, 2026-11-23: "add proper caching to these pages ... Insights ...
-// only leave reports, timesheets as without caching." getAllProjects()/
-// getAllUsers() themselves stay UNCACHED (Reports and the AI assistant's
-// tools both depend on them staying live) — this wraps the RESULT of
-// calling them, specific to this page, so Insights gets its own 60s-fresh
-// cached snapshot without touching what those shared functions return
-// anywhere else. No params, so there's exactly one cache entry.
+// only leave reports, timesheets as without caching." getAllProjects()
+// stays UNCACHED (Reports and the AI assistant's tools both depend on it
+// staying live) — this wraps the RESULT of calling it, specific to this
+// page, so Insights gets its own 60s-fresh cached snapshot without
+// touching what that shared function returns anywhere else. No params, so
+// there's exactly one cache entry.
 const getInsightsDataUncached = async (): Promise<{
   projects: Project[];
   entries: Awaited<ReturnType<typeof getAllTimesheetEntriesForInsights>>;
   employees: { id: string; name: string }[];
+  scopes: ProjectScope[];
+  scopeNamesByProject: Record<string, string[]>;
 }> => {
-  const [projects, users, rawEntries, submittedKeys] = await Promise.all([
+  const [projects, users, rawEntries, submittedKeys, scopes, scopeNamesByProject] = await Promise.all([
     getAllProjects(),
-    getAllUsers(),
+    getInsightsEligibleEmployees(),
     getAllTimesheetEntriesForInsights(),
     getAllSubmittedDaysForInsights(),
+    getAllProjectScopes(),
+    getAllProjectScopeNames(),
   ]);
   const entries = rawEntries.filter((e) => submittedKeys.has(`${e.employee_id}|${e.entry_date}`));
-  const employees = (users as PublicUser[])
-    .filter((u) => u.role === "employee")
-    .map((u) => ({ id: u.id, name: u.name }));
-  return { projects, entries, employees };
+  const employees = users.map((u) => ({ id: u.id, name: u.name }));
+  return { projects, entries, employees, scopes, scopeNamesByProject };
 };
 const getInsightsData = unstable_cache(getInsightsDataUncached, ["insights-data"], {
   revalidate: 60,
@@ -129,11 +161,17 @@ export default async function InsightsPage() {
   if (!session) redirect("/login");
   if (!isSuperAdminOnly(session)) redirect("/login");
 
-  const { projects, entries, employees } = await getInsightsData();
+  const { projects, entries, employees, scopes, scopeNamesByProject } = await getInsightsData();
 
   return (
     <PageTransition>
-      <InsightsClient entries={entries} projects={projects} employees={employees} />
+      <InsightsClient
+        entries={entries}
+        projects={projects}
+        employees={employees}
+        scopes={scopes}
+        scopeNamesByProject={scopeNamesByProject}
+      />
     </PageTransition>
   );
 }

@@ -2,6 +2,7 @@ import { redirect, notFound } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getDateInfoForMonth, todayYearMonth } from "@/lib/dateUtils";
+import { mergeGridEntryCell } from "@/lib/timesheetMath";
 import { CATEGORIES_FOR_GRID } from "@/lib/constants";
 import type { Project, TimesheetEntry } from "@/lib/types";
 import PageTransition from "@/components/PageTransition";
@@ -76,10 +77,8 @@ export default async function AdminTimesheetViewPage({
     if (!submittedDatesSet.has(e.entry_date)) continue;
     const rowKey = e.project_id ? `p:${e.project_id}` : `c:${e.category}`;
     entriesByDate[e.entry_date] ??= {};
-    entriesByDate[e.entry_date][rowKey] = {
-      hours: Number(e.hours ?? 0),
-      comment: e.comment ?? "",
-    };
+    const hours = Number(e.hours ?? 0);
+    entriesByDate[e.entry_date][rowKey] = mergeGridEntryCell(entriesByDate[e.entry_date][rowKey], hours, e.comment ?? "");
     if (e.project_id) projectIdsWithEntries.add(e.project_id);
   }
 

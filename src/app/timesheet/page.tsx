@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getDateInfoForMonth, todayYearMonth } from "@/lib/dateUtils";
+import { mergeGridEntryCell } from "@/lib/timesheetMath";
 import { CATEGORIES_FOR_GRID } from "@/lib/constants";
 import { getTimesheetTaxonomy } from "@/lib/data";
 import { buildProjectTaskMap, buildProjectScopeNameMap } from "@/lib/taxonomy";
@@ -127,10 +128,10 @@ export default async function TimesheetPage({
   >[]) {
     const rowKey = e.project_id ? `p:${e.project_id}` : `c:${e.category}`;
     entriesByDate[e.entry_date] ??= {};
+    const hours = Number(e.hours ?? 0);
     entriesByDate[e.entry_date][rowKey] = {
-      hours: Number(e.hours ?? 0),
-      comment: e.comment ?? "",
-      lockedByLeaveRequestId: e.locked_by_leave_request_id ?? null,
+      ...mergeGridEntryCell(entriesByDate[e.entry_date][rowKey], hours, e.comment ?? ""),
+      lockedByLeaveRequestId: e.locked_by_leave_request_id ?? entriesByDate[e.entry_date][rowKey]?.lockedByLeaveRequestId ?? null,
     };
   }
 

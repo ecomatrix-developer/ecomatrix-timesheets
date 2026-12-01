@@ -158,7 +158,10 @@ export const WEEK_GATE_ROLLOUT_DATE = "2026-11-09";
 // sync. Approving/syncing an approved request into the timesheet
 // (syncTimesheetForApprovedLeave) is unaffected either way — a backfilled
 // day still locks/auto-submits exactly like any other approved leave day.
-export const ALLOW_BACKFILLED_LEAVE_REQUEST_DATES = true;
+// Abeer, 2026-12-01: "lock the older dates... no more previous dates
+// leaves can be applied" — reverted back to false now that everyone has
+// caught up on backdating their old leave.
+export const ALLOW_BACKFILLED_LEAVE_REQUEST_DATES = false;
 // Standard 5-day week (informational; weekly submission is a legacy/unused
 // flow in v1 but kept here for parity).
 export const STANDARD_WEEKLY_HOURS = 38.75;

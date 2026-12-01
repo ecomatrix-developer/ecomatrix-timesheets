@@ -6,6 +6,8 @@ import ReactMarkdown from "react-markdown";
 import { FaRobot, FaChevronDown, FaCommentDots, FaUser } from "react-icons/fa";
 import { MARKDOWN_COMPONENTS } from "@/components/markdownComponents";
 import AiChatsLiveChat from "./AiChatsLiveChat";
+import Pagination from "@/components/Pagination";
+import { PAGE_SIZE } from "@/lib/constants";
 
 export interface AiChatMessage {
   id: string;
@@ -50,6 +52,12 @@ function stripMarkdown(text: string): string {
 
 export default function AiChatsClient({ conversations }: { conversations: AiChatConversation[] }) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  // Abeer, 2026-12-01: "add pagination wherever required throughout the
+  // tool" — this list grows with every AI conversation ever started,
+  // org-wide, and was always rendered in full.
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(conversations.length / PAGE_SIZE));
+  const pageConversations = conversations.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   function toggleExpand(id: string) {
     setExpandedIds((prev) => {
@@ -95,7 +103,7 @@ export default function AiChatsClient({ conversations }: { conversations: AiChat
           </div>
         )}
         <AnimatePresence initial={false}>
-          {conversations.map((conv) => {
+          {pageConversations.map((conv) => {
             const expanded = expandedIds.has(conv.conversationId);
             return (
               <motion.div
@@ -181,6 +189,13 @@ export default function AiChatsClient({ conversations }: { conversations: AiChat
           })}
         </AnimatePresence>
       </div>
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        totalItems={conversations.length}
+        pageSize={PAGE_SIZE}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

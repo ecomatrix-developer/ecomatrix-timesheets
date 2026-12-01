@@ -34,6 +34,7 @@ import Modal from "@/components/Modal";
 import LeaveBalanceModal from "@/components/LeaveBalanceModal";
 import LeaveCalendar from "@/components/LeaveCalendar";
 import MultiSelect from "@/components/MultiSelect";
+import Pagination from "@/components/Pagination";
 import { toast, confirmToast } from "@/lib/toast";
 import {
   createLeaveRequestAction,
@@ -400,6 +401,14 @@ export default function LeaveClient({
   const [historyEmployeeIds, setHistoryEmployeeIds] = useState<string[]>([]);
   const [historyDateFrom, setHistoryDateFrom] = useState("");
   const [historyDateTo, setHistoryDateTo] = useState("");
+  // Abeer, 2026-12-01: "add pagination to the history of leaves... along
+  // with my requests" — both lists used to render their entire array
+  // every time (org-wide history grows unbounded). Page size picked so a
+  // page still roughly fills the existing max-h scroll area.
+  const HISTORY_PAGE_SIZE = 15;
+  const MY_REQUESTS_PAGE_SIZE = 8;
+  const [historyPage, setHistoryPage] = useState(1);
+  const [myRequestsPage, setMyRequestsPage] = useState(1);
   const formRef = useRef<HTMLFormElement>(null);
   const lastState = useRef<LeaveRequestState>(initialState);
   const [deciding, setDeciding] = useState<string | null>(null);
@@ -663,6 +672,31 @@ export default function LeaveClient({
       return true;
     });
   }, [allRequests, historySearch, historyEmployeeIds, historyDateFrom, historyDateTo]);
+
+  // Changing any filter (or the underlying data) can leave historyPage
+  // pointing past the end of the now-shorter result — reset to page 1
+  // whenever the filters themselves change, and clamp if the data shrinks
+  // (e.g. after a delete) while staying on the same page otherwise.
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [historySearch, historyEmployeeIds, historyDateFrom, historyDateTo]);
+  const historyTotalPages = Math.max(1, Math.ceil(filteredHistory.length / HISTORY_PAGE_SIZE));
+  useEffect(() => {
+    if (historyPage > historyTotalPages) setHistoryPage(historyTotalPages);
+  }, [historyPage, historyTotalPages]);
+  const pagedHistory = filteredHistory.slice(
+    (historyPage - 1) * HISTORY_PAGE_SIZE,
+    historyPage * HISTORY_PAGE_SIZE
+  );
+
+  const myRequestsTotalPages = Math.max(1, Math.ceil(myRequests.length / MY_REQUESTS_PAGE_SIZE));
+  useEffect(() => {
+    if (myRequestsPage > myRequestsTotalPages) setMyRequestsPage(myRequestsTotalPages);
+  }, [myRequestsPage, myRequestsTotalPages]);
+  const pagedMyRequests = myRequests.slice(
+    (myRequestsPage - 1) * MY_REQUESTS_PAGE_SIZE,
+    myRequestsPage * MY_REQUESTS_PAGE_SIZE
+  );
 
   // employeeWarnings above only ever has entries when canDecide (allUsers/
   // leaveBalances are both empty arrays for a regular employee — see
@@ -1391,7 +1425,7 @@ export default function LeaveClient({
                     {allRequests.length === 0 ? "No leave requests yet." : "No requests match these filters."}
                   </p>
                 ) : (
-                  filteredHistory.map((r) => {
+                  pagedHistory.map((r) => {
                     const expanded = expandedIds.has(r.id);
                     return (
                       <div key={r.id} className="flex items-start gap-3 rounded-xl glass-inset p-4">
@@ -1445,6 +1479,13 @@ export default function LeaveClient({
                   })
                 )}
               </div>
+              <Pagination
+                page={historyPage}
+                totalPages={historyTotalPages}
+                onPageChange={setHistoryPage}
+                totalItems={filteredHistory.length}
+                pageSize={HISTORY_PAGE_SIZE}
+              />
             </div>
           )}
 
@@ -1456,7 +1497,7 @@ export default function LeaveClient({
               {myRequests.length === 0 ? (
                 <p className="text-sm text-muted text-center py-10">No leave requests yet.</p>
               ) : (
-                myRequests.map((r) => {
+                pagedMyRequests.map((r) => {
                   const expanded = expandedIds.has(r.id);
                   return (
                   <div key={r.id} className="flex items-start gap-3 rounded-xl glass-inset p-4">
@@ -1496,6 +1537,13 @@ export default function LeaveClient({
                 })
               )}
             </div>
+            <Pagination
+              page={myRequestsPage}
+              totalPages={myRequestsTotalPages}
+              onPageChange={setMyRequestsPage}
+              totalItems={myRequests.length}
+              pageSize={MY_REQUESTS_PAGE_SIZE}
+            />
           </div>
         </div>
       </div>

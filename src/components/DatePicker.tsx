@@ -87,18 +87,33 @@ export default function DatePicker({
   // rest of it. Same "flip to whichever side has more room, clamp to a
   // max height" pattern every other popover in the app already uses
   // (Select.tsx, MultiSelect.tsx, CompactDateRange.tsx).
+  //
+  // Abeer, 2026-12-02 (later): "the calendar opens at wrong position in
+  // the request view" + same bug in "Add Leave for Employee" — that first
+  // fix flipped above whenever spaceAbove was merely bigger than
+  // spaceBelow, even when spaceAbove was itself small. For a field
+  // roughly in the top third of the viewport (the common case — these
+  // forms aren't tall modals), that meant squeezing a shrunken calendar
+  // into a cramped gap above the field, pinned near y=8, which landed it
+  // on top of the page's own header/title instead of near the field that
+  // was actually clicked. Flipping above is only ever worth it when the
+  // FULL calendar fits there — otherwise just open below and let the
+  // existing maxHeight clamp + internal scroll (below) handle a tight
+  // spot, same as it always did; that keeps the panel anchored right next
+  // to whatever was clicked instead of jumping somewhere else entirely.
   const updatePanelRect = useCallback(() => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     const panelWidth = Math.min(300, window.innerWidth - 16);
     const desiredHeight = 380; // a DayPicker month grid + caption, roughly fixed
+    const minUsableHeight = 240;
     const spaceBelow = window.innerHeight - rect.bottom - 16;
     const spaceAbove = rect.top - 16;
-    const opensAbove = spaceBelow < desiredHeight && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(240, Math.min(desiredHeight, opensAbove ? spaceAbove : spaceBelow));
+    const opensAbove = spaceBelow < minUsableHeight && spaceAbove >= desiredHeight;
+    const maxHeight = Math.max(minUsableHeight, Math.min(desiredHeight, opensAbove ? spaceAbove : spaceBelow));
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - panelWidth - 8));
     setPanelRect({
-      top: opensAbove ? Math.max(8, rect.top - maxHeight - 6) : rect.bottom + 6,
+      top: opensAbove ? rect.top - maxHeight - 6 : rect.bottom + 6,
       left,
       maxHeight,
     });

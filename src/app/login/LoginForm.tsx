@@ -10,24 +10,23 @@ import Modal from "@/components/Modal";
 const initialState: LoginState = {};
 
 /**
- * 2026-11-21: now actually connected — submitting emails a Super Admin
- * (reusing the same SMTP path Contact Us already uses) with the username
- * requesting a reset, instead of the old fake modal that just showed a
- * static message with no backend call at all. Still not self-service:
- * there's no password stored anywhere recoverable (bcrypt is one-way), so
- * a Super Admin resets it from Employees & Roles and relays the new
- * password directly. The confirmation message is identical whether or not
- * the username exists, so this can't be used to probe for valid ones.
+ * 2026-12-02: real self-service reset, keyed by EMAIL rather than
+ * username — "majorly username wont be easly remebered" — since the email
+ * on file is also where the reset link has to be sent anyway. Submitting
+ * emails that address a reset link that lets the user set a new password
+ * themselves on /reset_password, no admin involved. The confirmation
+ * message is identical whether or not the email matches an account, so
+ * this can't be used to probe for valid accounts.
  */
 function ForgotPasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [submitted, setSubmitted] = useState(false);
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [pending, startTransition] = useTransition();
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      await requestPasswordResetAction(username);
+      await requestPasswordResetAction(email);
       setSubmitted(true);
     });
   }
@@ -38,34 +37,35 @@ function ForgotPasswordModal({ open, onClose }: { open: boolean; onClose: () => 
       onClose={() => {
         onClose();
         setSubmitted(false);
-        setUsername("");
+        setEmail("");
       }}
       title="Request Password Reset"
     >
       <p className="text-sm text-muted mb-4">
-        Enter your username below to request a password reset.
+        Enter the email on your account to receive a password reset link.
       </p>
       {submitted && (
         <div className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 mb-4 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/50">
-          Request sent. Your admin has been notified and will reset your password and share the
-          new one with you directly.
+          If that email matches an account, a password reset link has been sent to it. Check
+          your inbox — the link expires in 1 hour.
         </div>
       )}
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div>
-          <label className="text-sm font-medium mb-1 block" htmlFor="resetUsername">
-            Username
+          <label className="text-sm font-medium mb-1 block" htmlFor="resetEmail">
+            Email
           </label>
           <input
-            id="resetUsername"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            id="resetEmail"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             required
             className="glass-input w-full px-3 py-2"
           />
         </div>
         <button type="submit" disabled={pending} className="btn-primary w-full py-2">
-          {pending ? "Sending…" : "Send Reset Request"}
+          {pending ? "Sending…" : "Send Reset Link"}
         </button>
       </form>
     </Modal>

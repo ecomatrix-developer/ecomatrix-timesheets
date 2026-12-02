@@ -702,20 +702,40 @@ export function renderMonthlyTimesheetWorkbook(
   return workbook;
 }
 
+/**
+ * Abeer, 2026-12-02: "which hours are calculated over there... it shuould
+ * only show the submitted hours" — this export used to pull straight from
+ * `timesheet_entries` with no submission check at all, so a still-editable
+ * draft day (hours an employee hadn't locked in yet, could still change or
+ * delete) counted toward a billing export. Now cross-checked against
+ * `submitted_days` (the same table every other submitted-only report in
+ * the app — reportsExportData.ts, the AI assistant's data tools — uses as
+ * the source of truth for "this day is locked"), per employee+date.
+ */
 async function fetchMonthEntries(year: number, month: number): Promise<RawEntry[]> {
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const monthStr = String(month).padStart(2, "0");
   const dateFrom = `${year}-${monthStr}-01`;
   const dateTo = `${year}-${monthStr}-${String(daysInMonth).padStart(2, "0")}`;
 
-  const { data, error } = await supabaseAdmin
-    .from("timesheet_entries")
-    .select("employee_id, project_id, entry_date, hours, comment")
-    .gte("entry_date", dateFrom)
-    .lte("entry_date", dateTo)
-    .not("project_id", "is", null);
+  const [{ data, error }, { data: submittedDays, error: sdError }] = await Promise.all([
+    supabaseAdmin
+      .from("timesheet_entries")
+      .select("employee_id, project_id, entry_date, hours, comment")
+      .gte("entry_date", dateFrom)
+      .lte("entry_date", dateTo)
+      .not("project_id", "is", null),
+    supabaseAdmin
+      .from("submitted_days")
+      .select("employee_id, entry_date")
+      .gte("entry_date", dateFrom)
+      .lte("entry_date", dateTo),
+  ]);
   if (error) throw error;
-  return (data ?? []) as RawEntry[];
+  if (sdError) throw sdError;
+
+  const submittedKeys = new Set((submittedDays ?? []).map((s) => `${s.employee_id}\u0000${s.entry_date}`));
+  return ((data ?? []) as RawEntry[]).filter((e) => submittedKeys.has(`${e.employee_id}\u0000${e.entry_date}`));
 }
 
 /**

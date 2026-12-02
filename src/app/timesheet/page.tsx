@@ -167,7 +167,6 @@ export default async function TimesheetPage({
         readOnly={false}
         specialVacationHoursYear={specialVacationHoursYear}
         specialVacationBankedYear={specialVacationBankedYear}
-        isAdminViewer={session.role === "admin"}
         projectTaskMap={projectTaskMap}
         projectScopeNames={projectScopeNames}
         scopes={scopes}

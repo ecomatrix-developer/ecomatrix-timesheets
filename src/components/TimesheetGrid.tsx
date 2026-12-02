@@ -15,7 +15,6 @@ import {
   FaUserAlt,
   FaUmbrella,
   FaPlane,
-  FaPlusCircle,
   FaExclamationTriangle,
 } from "react-icons/fa";
 import type { Project, ProjectScope } from "@/lib/types";
@@ -144,7 +143,6 @@ export default function TimesheetGrid({
   specialVacationHoursYear,
   specialVacationBankedYear,
   onMonthChange,
-  isAdminViewer,
   projectTaskMap,
   projectScopeNames,
   scopes,
@@ -176,10 +174,6 @@ export default function TimesheetGrid({
   // has other state in the query string (e.g. Reports' ?employee=...) that
   // a bare `?month=&year=` URL would otherwise silently drop.
   onMonthChange?: (month: number, year: number) => void;
-  // Mirrors v1's {% if session.role == 'admin' %} block on /timesheet: an
-  // "Overtime Summary (This Month)" card only an admin viewer sees, even
-  // when looking at their OWN editable grid (not just read-only views).
-  isAdminViewer?: boolean;
   // v3.0: project_id -> its scope-filtered task names (see lib/taxonomy.ts
   // buildProjectTaskMap), computed once server-side. Optional — every
   // existing caller that doesn't pass it keeps CommentModal's original
@@ -811,11 +805,7 @@ export default function TimesheetGrid({
       )}
 
       {/* 3. Single Row Metric Cards Panel (Shifted to Top) */}
-      <div
-        className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${
-          isAdminViewer ? "xl:grid-cols-5" : "xl:grid-cols-4"
-        }`}
-      >
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* 1. PTO Summary */}
         <div className="glass rounded-xl p-4 flex flex-col justify-between">
           <div className="flex items-center gap-2 text-accent font-semibold text-sm pb-2.5 mb-2.5 border-b border-[color:var(--glass-border)]">
@@ -871,22 +861,6 @@ export default function TimesheetGrid({
             </div>
           </div>
         </div>
-
-        {/* Admin-only: Overtime Summary (This Month) — mirrors v1's
-            {% if session.role == 'admin' %} card exactly, even when the
-            admin is viewing their own editable grid, not just read-only. */}
-        {isAdminViewer && (
-          <div className="glass rounded-xl p-4 flex flex-col justify-between">
-            <div className="flex items-center gap-2 text-accent font-semibold text-sm pb-2.5 mb-2.5 border-b border-[color:var(--glass-border)]">
-              <FaPlusCircle className="h-4 w-4" />
-              <span>Overtime Summary (This Month)</span>
-            </div>
-            <div className="text-center py-1">
-              <p className="text-2xl font-bold text-red-600">{overtimeTotal.toFixed(2)}h</p>
-              <p className="text-[11px] text-muted mt-1">Total Overtime Logged</p>
-            </div>
-          </div>
-        )}
 
         {/* 4. Summary */}
         <div className="glass rounded-xl p-4 flex flex-col justify-between">

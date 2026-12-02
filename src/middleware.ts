@@ -19,7 +19,7 @@ import { jwtVerify, SignJWT } from "jose";
 // gap itself is explained, not silently reintroduced: revoking someone's
 // access while they're actively using the app can take up to 30 minutes
 // of their continued activity (not instantly) to actually apply.
-const PUBLIC_PATHS = ["/login", "/api/health"];
+const PUBLIC_PATHS = ["/login", "/reset_password", "/api/health"];
 const SESSION_COOKIE = "ts_session";
 const SESSION_DURATION_SECONDS = 60 * 30; // keep in sync with src/lib/session.ts
 

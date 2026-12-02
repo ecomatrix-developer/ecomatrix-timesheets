@@ -114,6 +114,53 @@ export function buildContactFormEmail(data: {
   return { subject, html, text };
 }
 
+export function buildPasswordResetEmail(data: {
+  name: string;
+  resetUrl: string;
+}): { subject: string; html: string; text: string } {
+  const subject = "Reset your Eco Matrix Timesheets password";
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f5f7;padding:24px 0;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.06);">
+            <tr>
+              <td style="background:${BRAND_GRADIENT};padding:28px 28px 22px 28px;">
+                <p style="margin:0;color:#ffffff;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.85;">Eco Matrix Engineering · Timesheets</p>
+                <h1 style="margin:6px 0 0 0;color:#ffffff;font-size:20px;font-weight:600;">Reset your password</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:28px 28px 8px 28px;">
+                <p style="margin:0 0 16px 0;font-size:14px;color:#374151;line-height:1.5;">Hi ${escapeHtml(data.name)}, we received a request to reset your password. Click the button below to choose a new one. This link expires in 1 hour and can only be used once.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 20px 0;">
+                  <tr>
+                    <td style="border-radius:8px;background:${BRAND_GRADIENT};">
+                      <a href="${data.resetUrl}" style="display:inline-block;padding:12px 28px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Reset Password</a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0 0 4px 0;font-size:12px;color:#9ca3af;line-height:1.5;">If the button doesn't work, copy and paste this link into your browser:</p>
+                <p style="margin:0;font-size:12px;color:#667eea;word-break:break-all;">${escapeHtml(data.resetUrl)}</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:22px 28px 28px 28px;">
+                <p style="margin:0;font-size:12px;color:#9ca3af;line-height:1.5;">If you didn't request this, you can safely ignore this email — your password will not be changed.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+  const text = `Reset your password\n\nHi ${data.name}, we received a request to reset your password.\n\nOpen this link to choose a new one (expires in 1 hour, single use):\n${data.resetUrl}\n\nIf you didn't request this, you can safely ignore this email.`;
+  return { subject, html, text };
+}
+
 export function buildLeaveRequestEmail(data: {
   employeeName: string;
   employeeUsername: string;

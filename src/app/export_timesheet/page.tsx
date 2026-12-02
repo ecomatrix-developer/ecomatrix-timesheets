@@ -25,22 +25,34 @@ export default async function ExportTimesheetPage({
   const monthFirstDate = dateInfo[0].date;
   const monthLastDate = dateInfo[dateInfo.length - 1].date;
 
-  const [{ data: entries, error }, { data: projectRows, error: projectsError }] = await Promise.all([
-    supabaseAdmin
-      .from("timesheet_entries")
-      .select("employee_id, project_id, hours")
-      .gte("entry_date", monthFirstDate)
-      .lte("entry_date", monthLastDate)
-      .not("project_id", "is", null),
-    supabaseAdmin.from("projects").select("client_name"),
-  ]);
+  const [{ data: entries, error }, { data: submittedDays, error: sdError }, { data: projectRows, error: projectsError }] =
+    await Promise.all([
+      supabaseAdmin
+        .from("timesheet_entries")
+        .select("employee_id, project_id, entry_date, hours")
+        .gte("entry_date", monthFirstDate)
+        .lte("entry_date", monthLastDate)
+        .not("project_id", "is", null),
+      supabaseAdmin
+        .from("submitted_days")
+        .select("employee_id, entry_date")
+        .gte("entry_date", monthFirstDate)
+        .lte("entry_date", monthLastDate),
+      supabaseAdmin.from("projects").select("client_name"),
+    ]);
   if (error) throw error;
+  if (sdError) throw sdError;
   if (projectsError) throw projectsError;
 
+  // Matches buildMonthlyTimesheetWorkbook's own filter exactly — these
+  // summary stats must reflect the same submitted-only hours the actual
+  // download will contain, not a superset that includes unsubmitted drafts.
+  const submittedKeys = new Set((submittedDays ?? []).map((s) => `${s.employee_id}\u0000${s.entry_date}`));
   const employeeIds = new Set<string>();
   const projectIds = new Set<string>();
   let totalHours = 0;
   for (const e of entries ?? []) {
+    if (!submittedKeys.has(`${e.employee_id}\u0000${e.entry_date}`)) continue;
     employeeIds.add(e.employee_id);
     if (e.project_id) projectIds.add(e.project_id);
     totalHours += Number(e.hours ?? 0);

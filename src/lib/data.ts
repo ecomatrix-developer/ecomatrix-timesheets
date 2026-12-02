@@ -25,6 +25,18 @@ export async function getUserByUsername(username: string): Promise<User | null> 
   return data as User | null;
 }
 
+/** Case-insensitive — used by the self-service "Forgot Password?" flow, since
+ * emails are typically typed exactly but shouldn't fail a reset over casing. */
+export async function getUserByEmail(email: string): Promise<User | null> {
+  const { data, error } = await supabaseAdmin
+    .from("users")
+    .select("*")
+    .ilike("email", email)
+    .maybeSingle();
+  if (error) throw error;
+  return data as User | null;
+}
+
 // v3.0 only — deliberately a separate function from getAllUsers() rather
 // than adding these columns to its select list. getAllUsers() is called by
 // dashboard/reports/reopen_timesheets/insights, which are all still in

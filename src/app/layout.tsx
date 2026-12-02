@@ -55,7 +55,10 @@ export default async function RootLayout({
 
   return (
     <html lang="en" className={inter.variable}>
-      <body className="antialiased font-sans bg-background text-foreground">
+      <body
+        className="antialiased font-sans bg-background text-foreground"
+        suppressHydrationWarning
+      >
         <BackgroundGlow />
         <ToastProvider />
         <NumberInputWheelGuard />

@@ -189,7 +189,8 @@ export default function ExportTimesheetClient({
         <p className="text-xs text-muted mt-3 flex items-center gap-1.5">
           <FaCalendarAlt className="h-3 w-3" />
           Rebuilds the full Monthly Timesheet workbook — Category/Project summary with daily hours, plus a
-          per-employee breakdown — straight from the logged entries for {MONTH_NAMES[month - 1]} {year}.
+          per-employee breakdown — from only the submitted (locked-in) hours for {MONTH_NAMES[month - 1]} {year}.
+          Unsubmitted draft entries are not included.
         </p>
       </GlassCard>
 

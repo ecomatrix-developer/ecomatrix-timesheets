@@ -1,11 +1,30 @@
 "use server";
 
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { redirect } from "next/navigation";
-import { getUserByUsername } from "@/lib/data";
+import { headers } from "next/headers";
+import { getUserByUsername, getUserByEmail } from "@/lib/data";
 import { createSession, destroySession } from "@/lib/session";
-import { sendPlainEmail } from "@/lib/mailer";
+import { sendPlainEmail, sendHtmlEmail } from "@/lib/mailer";
+import { buildPasswordResetEmail } from "@/lib/emailTemplates";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+/**
+ * Builds an absolute URL back to this same deployment from the live
+ * incoming request's own headers — works for localhost, a preview deploy,
+ * or production, with nothing to configure manually (no env var, no
+ * "Authentication" URL settings screen needed, since this app doesn't use
+ * Supabase Auth).
+ */
+async function getBaseUrl(): Promise<string> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
 
 export interface LoginState {
   error?: string;
@@ -59,31 +78,50 @@ export interface PasswordResetRequestState {
 }
 
 /**
- * Replaces v1/v2's fake "Forgot Password?" modal (which only ever showed a
- * static message, no backend call at all — see LoginForm.tsx's own old
- * comment). This one stores the request (supabase_patch_15) in the same
- * inbox Contact Us uses — so it shows up in the Super Admin notification
- * bell and on /contact_submissions, not just an easy-to-miss email — and
- * best-effort emails a Super Admin too, reusing the same SMTP path
- * Contact Us already uses.
+ * 2026-12-02: looks the user up by EMAIL, not username — "majorly username
+ * wont be easily remembered" — and is a real self-service reset. Generates
+ * a random token, stores only its SHA-256 hash (supabase_patch_35) — the
+ * raw token only ever exists in the emailed link, never in the DB — and
+ * emails that same address a link that lets the user set a new password
+ * themselves, no admin involved.
  *
- * Deliberately not a self-service reset: there's no password stored or
- * recoverable in plain text anywhere, by design (bcrypt is one-way), so a
- * Super Admin sets a genuinely new password via the Employees & Roles
- * page's Reset Password action and relays it to the employee directly.
- * This just notifies them that someone is asking.
+ * Falls back to the old admin-notify path (logged to contact_submissions +
+ * emailed to OWNER_EMAIL/ADMIN_EMAIL) only if the token insert itself fails
+ * (e.g. the table doesn't exist yet pre-migration) — never silently does
+ * nothing once a matching account is found.
  *
  * No session required — the whole point is the person can't log in — and
- * the response is identical whether or not the username exists, so this
- * can't be used to probe for valid usernames.
+ * the response is identical whether or not the email matches an account,
+ * so this can't be used to probe for valid accounts.
  */
 export async function requestPasswordResetAction(
-  username: string
+  email: string
 ): Promise<PasswordResetRequestState> {
-  const trimmed = username.trim();
+  const trimmed = email.trim();
   if (trimmed) {
-    const user = await getUserByUsername(trimmed);
-    if (user) {
+    const user = await getUserByEmail(trimmed);
+    if (user && user.email) {
+      const rawToken = crypto.randomBytes(32).toString("hex");
+      const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+      const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS).toISOString();
+
+      const { error } = await supabaseAdmin
+        .from("password_reset_tokens")
+        .insert({ user_id: user.id, token_hash: tokenHash, expires_at: expiresAt });
+
+      if (!error) {
+        const baseUrl = await getBaseUrl();
+        const resetUrl = `${baseUrl}/reset_password?token=${rawToken}`;
+        const { subject, html, text } = buildPasswordResetEmail({
+          name: user.name,
+          resetUrl,
+        });
+        await sendHtmlEmail([user.email], subject, html, text).catch(() => {});
+        return { submitted: true };
+      }
+
+      // Table missing pre-migration, or insert failed — fall back to the
+      // old admin-notify path rather than silently doing nothing.
       await supabaseAdmin
         .from("contact_submissions")
         .insert({
@@ -91,10 +129,10 @@ export async function requestPasswordResetAction(
           username: user.username,
           name: user.name,
           subject: "Password reset requested",
-          message: `${user.name} (${user.username}) requested a password reset from the login page.`,
+          message: `${user.name} (${user.username}) requested a password reset from the login page, but the self-service reset link could not be sent.`,
           source: "password_reset",
         })
-        .then(() => {}, () => {}); // best-effort — a missing table pre-migration must never block the generic response below
+        .then(() => {}, () => {}); // best-effort — must never block the generic response below
 
       const recipients = [process.env.OWNER_EMAIL, process.env.ADMIN_EMAIL].filter(
         (v): v is string => !!v
@@ -109,4 +147,76 @@ export async function requestPasswordResetAction(
     }
   }
   return { submitted: true };
+}
+
+export interface ResetPasswordWithTokenState {
+  error?: string;
+  success?: boolean;
+}
+
+/** Looked up when /reset_password loads, to show a form or an "invalid/expired link" message. */
+export async function validateResetTokenAction(
+  token: string
+): Promise<{ valid: boolean }> {
+  if (!token) return { valid: false };
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const { data } = await supabaseAdmin
+    .from("password_reset_tokens")
+    .select("expires_at, used_at")
+    .eq("token_hash", tokenHash)
+    .maybeSingle();
+  if (!data || data.used_at) return { valid: false };
+  if (new Date(data.expires_at).getTime() < Date.now()) return { valid: false };
+  return { valid: true };
+}
+
+/**
+ * Redeems a reset-link token: verifies it's unexpired and unused, sets the
+ * new password (same bcrypt cost-10 hashing as everywhere else), then
+ * marks the token used so the same link can never be replayed. No session
+ * required — this IS the login-alternative path for someone locked out.
+ */
+export async function resetPasswordWithTokenAction(
+  _prevState: ResetPasswordWithTokenState,
+  formData: FormData
+): Promise<ResetPasswordWithTokenState> {
+  const token = String(formData.get("token") ?? "");
+  const newPassword = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+
+  if (!token) return { error: "Missing or invalid reset link." };
+  if (newPassword.length < 6) {
+    return { error: "Password must be at least 6 characters." };
+  }
+  if (newPassword !== confirmPassword) {
+    return { error: "Passwords do not match." };
+  }
+
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const { data: resetRow } = await supabaseAdmin
+    .from("password_reset_tokens")
+    .select("id, user_id, expires_at, used_at")
+    .eq("token_hash", tokenHash)
+    .maybeSingle();
+
+  if (!resetRow || resetRow.used_at) {
+    return { error: "This reset link is invalid or has already been used." };
+  }
+  if (new Date(resetRow.expires_at).getTime() < Date.now()) {
+    return { error: "This reset link has expired. Please request a new one." };
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 10);
+  const { error: updateError } = await supabaseAdmin
+    .from("users")
+    .update({ password_hash: passwordHash })
+    .eq("id", resetRow.user_id);
+  if (updateError) return { error: "Something went wrong. Please try again." };
+
+  await supabaseAdmin
+    .from("password_reset_tokens")
+    .update({ used_at: new Date().toISOString() })
+    .eq("id", resetRow.id);
+
+  return { success: true };
 }

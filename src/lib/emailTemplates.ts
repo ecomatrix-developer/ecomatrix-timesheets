@@ -142,8 +142,6 @@ export function buildPasswordResetEmail(data: {
                     </td>
                   </tr>
                 </table>
-                <p style="margin:0 0 4px 0;font-size:12px;color:#9ca3af;line-height:1.5;">If the button doesn't work, copy and paste this link into your browser:</p>
-                <p style="margin:0;font-size:12px;color:#667eea;word-break:break-all;">${escapeHtml(data.resetUrl)}</p>
               </td>
             </tr>
             <tr>

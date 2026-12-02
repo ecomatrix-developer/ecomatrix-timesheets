@@ -6,6 +6,7 @@ import Image from "next/image";
 import { motion } from "framer-motion";
 import { loginAction, requestPasswordResetAction, type LoginState } from "@/app/(actions)/authActions";
 import Modal from "@/components/Modal";
+import { toast } from "@/lib/toast";
 
 const initialState: LoginState = {};
 
@@ -17,9 +18,12 @@ const initialState: LoginState = {};
  * themselves on /reset_password, no admin involved. The confirmation
  * message is identical whether or not the email matches an account, so
  * this can't be used to probe for valid accounts.
+ *
+ * The dialog closes itself the moment the request completes (confirmation
+ * is a toast instead of staying inline in the modal) — "when we click on
+ * send link then automatically make that dialog box close".
  */
 function ForgotPasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [submitted, setSubmitted] = useState(false);
   const [email, setEmail] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -27,7 +31,11 @@ function ForgotPasswordModal({ open, onClose }: { open: boolean; onClose: () => 
     e.preventDefault();
     startTransition(async () => {
       await requestPasswordResetAction(email);
-      setSubmitted(true);
+      toast.success(
+        "If that email matches an account, a password reset link has been sent to it."
+      );
+      setEmail("");
+      onClose();
     });
   }
 
@@ -36,7 +44,6 @@ function ForgotPasswordModal({ open, onClose }: { open: boolean; onClose: () => 
       open={open}
       onClose={() => {
         onClose();
-        setSubmitted(false);
         setEmail("");
       }}
       title="Request Password Reset"
@@ -44,12 +51,6 @@ function ForgotPasswordModal({ open, onClose }: { open: boolean; onClose: () => 
       <p className="text-sm text-muted mb-4">
         Enter the email on your account to receive a password reset link.
       </p>
-      {submitted && (
-        <div className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 mb-4 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/50">
-          If that email matches an account, a password reset link has been sent to it. Check
-          your inbox — the link expires in 1 hour.
-        </div>
-      )}
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div>
           <label className="text-sm font-medium mb-1 block" htmlFor="resetEmail">

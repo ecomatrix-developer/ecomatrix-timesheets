@@ -14,7 +14,10 @@ export default function ToastProvider() {
       position="top-right"
       gutter={10}
       toastOptions={{
-        duration: 3500,
+        // Abeer, 2026-12-02: "right now it quickly vanished so make that
+        // increase timing" — these were disappearing before a longer
+        // message (e.g. the PTO-cap warning) could be fully read.
+        duration: 6000,
         style: {
           background: "var(--glass-bg-strong)",
           backdropFilter: "blur(var(--glass-blur)) saturate(160%)",
@@ -27,10 +30,12 @@ export default function ToastProvider() {
           border: "1px solid var(--glass-border)",
         },
         success: {
+          duration: 6000,
           iconTheme: { primary: "rgb(var(--primary-rgb))", secondary: "#ffffff" },
           style: { borderLeft: "4px solid rgb(var(--primary-rgb))" },
         },
         error: {
+          duration: 8000,
           iconTheme: { primary: "rgb(var(--danger-rgb))", secondary: "#ffffff" },
           style: { borderLeft: "4px solid rgb(var(--danger-rgb))" },
         },

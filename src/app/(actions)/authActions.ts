@@ -51,6 +51,13 @@ export async function loginAction(
     return { error: "Invalid credentials" };
   }
 
+  // v3 (supabase_patch_37) — "just their login would be disabled" for a
+  // terminated employee, checked after the password so this never leaks
+  // whether a username exists, only whether the account is still active.
+  if (user.employment_status === "terminated") {
+    return { error: "Your account has been deactivated. Contact your Super Admin." };
+  }
+
   await createSession({
     userId: user.id,
     username: user.username,

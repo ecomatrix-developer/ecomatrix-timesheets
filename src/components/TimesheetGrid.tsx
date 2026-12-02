@@ -146,6 +146,8 @@ export default function TimesheetGrid({
   projectTaskMap,
   projectScopeNames,
   scopes,
+  isConsultant,
+  weekGateOpenThrough,
 }: {
   projects: Project[];
   // v3.0 (supabase_patch_12): the subset of `projects` this viewer may add
@@ -186,6 +188,21 @@ export default function TimesheetGrid({
   // SearchableProjectSelect's original project_type-based filter.
   projectScopeNames?: Record<string, string[]>;
   scopes?: ProjectScope[];
+  // Abeer, 2026-12-02: "completely open... no 7.75 rule, no overtime...
+  // no comment should be there... remove that week lock logic as well" —
+  // a Consultant's timesheet is hours + project + submit only. categories
+  // is already passed as [] for a consultant (see timesheet/page.tsx), so
+  // this flag only needs to strip the remaining weekday-employee-specific
+  // rules (7.75 floor, overtime, week lock, mandatory comment) that don't
+  // depend on categories existing.
+  isConsultant?: boolean;
+  // Abeer, 2026-12-02: "open the november as well completely and till
+  // december this week then it will be normal from them as well" — when
+  // set (Super Admin only, see timesheet/page.tsx), every date on or
+  // before this "yyyy-MM-dd" bypasses the week-gate entirely, genuinely
+  // open/editable rather than locked behind a fake submission. Undefined
+  // for anyone else, so the normal gate applies unchanged.
+  weekGateOpenThrough?: string;
 }) {
   const router = useRouter();
   const [localData, setLocalData] = useState(entriesByDate);
@@ -387,8 +404,8 @@ export default function TimesheetGrid({
   );
 
   const monthlyTotal = useMemo(
-    () => Object.values(dailyRegularTotals).reduce((s, v) => s + v, 0),
-    [dailyRegularTotals]
+    () => Object.values(isConsultant ? dailyTotals : dailyRegularTotals).reduce((s, v) => s + v, 0),
+    [dailyRegularTotals, dailyTotals, isConsultant]
   );
 
   const overtimeTotal = useMemo(() => {
@@ -460,8 +477,11 @@ export default function TimesheetGrid({
   const currentWeekTotal = useMemo(() => {
     const dates = dateInfo.map((d) => d.date);
     const lastWeekDates = dates.slice(-7);
-    return lastWeekDates.reduce((s, d) => s + (dailyRegularTotals[d] ?? 0), 0);
-  }, [dateInfo, dailyRegularTotals]);
+    // Abeer, 2026-12-02: "no 7.75 rule, no overtime" — a Consultant's
+    // totals are the raw hours logged, never capped at 7.75/day.
+    const totals = isConsultant ? dailyTotals : dailyRegularTotals;
+    return lastWeekDates.reduce((s, d) => s + (totals[d] ?? 0), 0);
+  }, [dateInfo, dailyRegularTotals, dailyTotals, isConsultant]);
 
   // Mirrors v1 exactly: avgDaily = monthTotal / (total number of days in
   // the month, i.e. every day column) — not divided by only the days
@@ -476,13 +496,31 @@ export default function TimesheetGrid({
   // page's lookback window before the visible month) is what makes this
   // correct even for the first week of a month, whose preceding week can
   // fall in the previous month.
+  // Shared by weekUnlockedByDate below and shouldShowSubmitButton further
+  // down, so the two bypasses (Consultant; Super Admin's dated exemption)
+  // can never drift apart from the real week-gate check.
+  const isWeekGateOpen = useCallback(
+    (date: string): boolean => {
+      // Abeer, 2026-12-02: "remove that week lock logic as well" —
+      // Consultants never need to finish last week before starting a new
+      // one.
+      if (isConsultant) return true;
+      // Abeer, 2026-12-02: "open the november as well completely and till
+      // december this week then it will be normal from them as well" —
+      // Super Admin only, see weekGateOpenThrough's own doc comment above.
+      if (weekGateOpenThrough && date <= weekGateOpenThrough) return true;
+      return isWeekUnlocked(date, locked);
+    },
+    [isConsultant, weekGateOpenThrough, locked]
+  );
+
   const weekUnlockedByDate = useMemo(() => {
     const map: Record<string, boolean> = {};
     for (const d of dateInfo) {
-      map[d.date] = isWeekUnlocked(d.date, locked);
+      map[d.date] = isWeekGateOpen(d.date);
     }
     return map;
-  }, [dateInfo, locked]);
+  }, [dateInfo, isWeekGateOpen]);
 
   const rowTotals = useMemo(() => {
     const totals: Record<string, number> = {};
@@ -577,7 +615,12 @@ export default function TimesheetGrid({
    */
   function shouldShowSubmitButton(date: string): boolean {
     if (locked.has(date)) return false;
-    if (!isWeekUnlocked(date, locked)) return false;
+    // Abeer, 2026-12-02: "no 7.75 rule, no overtime... only they'll put
+    // the hours and they will submit it... submit logic should be there"
+    // — a Consultant's day only needs any hours logged at all, no week
+    // lock, no comment requirement.
+    if (isConsultant) return (dailyTotals[date] ?? 0) > 0;
+    if (!isWeekGateOpen(date)) return false;
     if (dayHasCommentMismatch(date)) return false;
     const dailyTotal = dailyTotals[date] ?? 0;
     // Abeer, 2026-12-02: "fix this for weekends ... only if in special
@@ -737,7 +780,22 @@ export default function TimesheetGrid({
       {/* 2. Timesheet Rules Box — Abeer, 2026-12-01: "make it static" (was
           collapsible on hover/click); always expanded now, content
           replaced with the updated rules wording. */}
-      {!readOnly && (
+      {!readOnly && isConsultant && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-sky-900 shadow-xs dark:border-sky-800/50 dark:bg-sky-950/40 dark:text-sky-100">
+          <div className="flex items-center gap-2">
+            <span className="text-base">💡</span>
+            <h6 className="font-semibold text-sm">Timesheet Rules</h6>
+          </div>
+          <ul className="text-xs space-y-1.5 list-disc pl-4 mt-2.5 pt-2.5 border-t border-sky-200/60 dark:border-sky-800/40 text-sky-950 dark:text-sky-100">
+            <li>Log your hours against a project and submit — no fixed daily minimum, no overtime.</li>
+            <li>
+              Enter time in <strong>15-minute steps</strong> (0.25, 0.5, 0.75).
+            </li>
+            <li>No comment is required. <strong>Submit daily</strong> — a submitted day is locked.</li>
+          </ul>
+        </div>
+      )}
+      {!readOnly && !isConsultant && (
         <div className="rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-sky-900 shadow-xs dark:border-sky-800/50 dark:bg-sky-950/40 dark:text-sky-100">
           <div className="flex items-center gap-2">
             <span className="text-base">💡</span>
@@ -804,7 +862,12 @@ export default function TimesheetGrid({
         </div>
       )}
 
-      {/* 3. Single Row Metric Cards Panel (Shifted to Top) */}
+      {/* 3. Single Row Metric Cards Panel (Shifted to Top) — Abeer,
+          2026-12-02: "remove this from the timesheet of consultant as
+          well" (Summary: Month Total/Week Total/Avg Daily) — none of
+          these 4 cards apply to a Consultant (no categories, no 7.75 cap
+          to summarize against), so the whole panel is skipped for them. */}
+      {!isConsultant && (
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* 1. PTO Summary */}
         <div className="glass rounded-xl p-4 flex flex-col justify-between">
@@ -883,6 +946,7 @@ export default function TimesheetGrid({
           </div>
         </div>
       </div>
+      )}
 
       {/* 4. Project Selection Dropdown */}
       {!readOnly && (
@@ -1143,8 +1207,10 @@ export default function TimesheetGrid({
                             }
                             handleCellChange(row.key, row.target, d.date, hours, cellVal?.comment ?? "");
                           }}
-                          className={`w-12 text-center rounded-md px-1 py-1 text-xs glass-input no-spinner ${
-                            isLocked ? "opacity-50 cursor-not-allowed" : ""
+                          className={`w-12 text-center rounded-md px-1 py-1 text-xs no-spinner border bg-white/80 dark:bg-white/10 transition-colors focus:outline-none ${
+                            isLocked
+                              ? "opacity-50 cursor-not-allowed border-gray-200 dark:border-white/10"
+                              : "border-gray-300 dark:border-white/25 hover:border-accent/50 focus:border-accent focus:ring-1 focus:ring-accent/40"
                           } ${
                             cellMismatch
                               ? "ring-2 ring-red-500 border-red-500"
@@ -1153,7 +1219,7 @@ export default function TimesheetGrid({
                               : ""
                           }`}
                         />
-                        {!readOnly && (
+                        {!readOnly && !isConsultant && (
                           <button
                             type="button"
                             disabled={isLocked && !commentPresent}
@@ -1262,6 +1328,9 @@ export default function TimesheetGrid({
                 </>
               )}
             </tr>
+            {/* Abeer, 2026-12-02: "no 7.75 rule, no overtime" — a
+                Consultant has no overtime concept at all. */}
+            {!isConsultant && (
             <tr className="bg-red-50 dark:bg-red-950/30 font-semibold">
               <td className="sticky left-0 z-10 bg-red-50 dark:bg-red-950/60 px-3 py-1.5 border-r border-red-100 dark:border-red-800/40 text-red-700 dark:text-red-300">Overtime</td>
               {dateInfo.map((d) => (
@@ -1277,6 +1346,7 @@ export default function TimesheetGrid({
                 </>
               )}
             </tr>
+            )}
           </tbody>
         </table>
       </div>

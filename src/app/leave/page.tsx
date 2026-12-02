@@ -42,6 +42,11 @@ export const dynamic = "force-dynamic";
 export default async function LeavePage() {
   const session = await getSession();
   if (!session) redirect("/login");
+  // Abeer, 2026-12-02: "there would be no leave portal for consultant" —
+  // previously a Consultant could still request leave here (only the nav
+  // link was hidden); same defense-in-depth redirect /projects already
+  // uses for a page that's no longer offered to a user type.
+  if (session.userType === "consultant") redirect("/dashboard");
 
   const canDecide = isSuperAdminOnly(session);
   // Abeer, 2026-11-29: "inside the leave portal for superadmins and

@@ -21,7 +21,7 @@ import {
   subWeeks,
   subYears,
 } from "date-fns";
-import { FaChevronLeft, FaChevronRight, FaCalendarAlt } from "react-icons/fa";
+import { FaChevronLeft, FaChevronRight, FaCalendarAlt, FaFileExcel } from "react-icons/fa";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
 import { isWhollyHalfDayRow } from "@/lib/leavePolicy";
@@ -126,6 +126,17 @@ export default function LeaveCalendar({ requests }: { requests: LeaveRequest[] }
   function jumpToYear(year: number) {
     setAnchor((prev) => new Date(year, prev.getMonth(), 1));
   }
+
+  // Abeer, 2026-12-02: "give an export view which will be directly
+  // converting that particular calendar into an Excel" — exports exactly
+  // whatever range the admin currently has the calendar open to.
+  const exportRange = useMemo(() => {
+    if (view === "day") return { start: anchor, end: anchor };
+    if (view === "week") return { start: startOfWeek(anchor), end: endOfWeek(anchor) };
+    if (view === "year") return { start: new Date(anchor.getFullYear(), 0, 1), end: new Date(anchor.getFullYear(), 11, 31) };
+    return { start: startOfMonth(anchor), end: endOfMonth(anchor) };
+  }, [view, anchor]);
+  const exportUrl = `/api/export/leave-calendar?start=${format(exportRange.start, "yyyy-MM-dd")}&end=${format(exportRange.end, "yyyy-MM-dd")}`;
 
   const headerLabel =
     view === "day"
@@ -321,6 +332,13 @@ export default function LeaveCalendar({ requests }: { requests: LeaveRequest[] }
               </button>
             ))}
           </div>
+          <a
+            href={exportUrl}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-600 bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-700 hover:border-red-700"
+            title="Export the currently visible range to Excel"
+          >
+            <FaFileExcel className="h-3 w-3" /> Export
+          </a>
         </div>
       </div>
       {/* Abeer, 2026-11-27: "add one identifier at the top that blue means

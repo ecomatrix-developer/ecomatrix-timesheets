@@ -56,10 +56,10 @@ import {
   sickDaysRequestedInRange,
   countRecentApprovedRequests,
   MEDICAL_CERT_SICK_DAY_THRESHOLD,
-  ANNUAL_CARRY_FORWARD_CAP,
   FREQUENT_LEAVE_REQUEST_COUNT,
   FREQUENT_LEAVE_WINDOW_DAYS,
 } from "@/lib/leavePolicy";
+import { isWeekend } from "@/lib/dateUtils";
 import type {
   LeaveRequest,
   LeaveRequestMessage,
@@ -133,12 +133,7 @@ function MetricCard({
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
       </div>
       {remaining !== null ? (
-        <>
-          <p className="text-2xl font-bold leading-none">{remaining}</p>
-          <p className="text-xs text-muted mt-1">
-            remaining · {used} used of {total}
-          </p>
-        </>
+        <p className="text-2xl font-bold leading-none">{remaining}</p>
       ) : (
         <>
           <p className="text-2xl font-bold leading-none">{used}</p>
@@ -472,6 +467,15 @@ export default function LeaveClient({
     }));
   }
   function updateEntryRow(employeeId: string, index: number, patch: Partial<AdminLeaveEntry>) {
+    // Abeer, 2026-12-02: "make those work day and leave day logic along
+    // with weekends and weekday logic and half day removal inside the
+    // superadmin add leave for employee as its working properly in the
+    // users view" — same no-half-day rule as the employee's own New
+    // Request form, applied the moment either Special Vacation type is
+    // chosen here too.
+    if (patch.leaveType === "special_vacation" || patch.leaveType === "special_vacation_banking") {
+      patch = { ...patch, half: false };
+    }
     setAddLeaveEntriesByEmployee((prev) => ({
       ...prev,
       [employeeId]: (prev[employeeId] ?? []).map((e, i) => (i === index ? { ...e, ...patch } : e)),
@@ -498,6 +502,23 @@ export default function LeaveClient({
     if (missing.length > 0) {
       toast.error(`Add at least one date for ${missing.map((m) => m.name).join(", ")}.`);
       return;
+    }
+    // Abeer, 2026-12-02: "work day and leave day logic along with weekends
+    // and weekday logic ... inside the superadmin add leave for employee"
+    // — same server-side rule buildSegments enforces for the employee's
+    // own request, checked here too so the Super Admin gets an immediate,
+    // specific error instead of a generic one from the server.
+    for (const { name, validEntries } of perEmployee) {
+      for (const e of validEntries) {
+        if (e.leaveType === "special_vacation_banking" && !isWeekend(e.date)) {
+          toast.error(`${name}: Special Vacation Work Day (${e.date}) can only be a weekend date.`);
+          return;
+        }
+        if (e.leaveType === "special_vacation" && isWeekend(e.date)) {
+          toast.error(`${name}: Special Vacation Leave day (${e.date}) can only be a weekday.`);
+          return;
+        }
+      }
     }
     startAddLeaveTransition(async () => {
       const results = await Promise.all(
@@ -594,65 +615,28 @@ export default function LeaveClient({
 
   const pendingRequests = allRequests.filter((r) => r.status === "pending");
 
-  // Abeer, 2026-11-26: "instead show the real count 8/13 ... so that we
-  // can see the complete quick insight there" — the balances table used
-  // to show only the assigned totals with no sense of how much each
-  // employee had actually used. Same used/total math as the employee's
-  // own metric cards (getLeaveSummaryForEmployee in data.ts: approved
-  // requests whose start_date falls inside that employee's current
-  // balance period), just computed client-side from allRequests so this
-  // table doesn't need its own per-employee round trip.
-  const usageByEmployee = useMemo(() => {
-    const defaultPeriod = calendarYearForDate();
-    const result: Record<string, { annualUsed: number; sickUsed: number }> = {};
-    for (const u of allUsers) {
-      const bal = leaveBalances[u.id];
-      const periodStart = bal ? bal.period_start : defaultPeriod.start;
-      const periodEnd = bal ? bal.period_end : defaultPeriod.end;
-      let annualUsed = 0;
-      let sickUsed = 0;
-      for (const r of allRequests) {
-        if (r.employee_id !== u.id || r.status !== "approved") continue;
-        if (r.start_date < periodStart || r.start_date > periodEnd) continue;
-        if (r.leave_type === "annual") annualUsed += r.days_count;
-        else if (r.leave_type === "sick") sickUsed += r.days_count;
-      }
-      result[u.id] = { annualUsed, sickUsed };
-    }
-    return result;
-  }, [allUsers, allRequests, leaveBalances]);
-
-  // Abeer, 2026-11-27: three separate warning signals, all computed the
-  // same way usageByEmployee is (client-side from allRequests, no extra
-  // round trip):
+  // Abeer, 2026-11-27: two warning signals, computed client-side from
+  // allRequests (no extra round trip):
   //  - "medical certificate after 3 single sick days in a quarter"
   //  - "warning for too many too frequent leaves"
-  //  - "only 5 earned leaves gets carried forwarded" (unused above that
-  //    lapse at year-end — a warning only, nothing here changes a stored
-  //    balance number)
   const employeeWarnings = useMemo(() => {
     const quarter = quarterRangeForDate();
     const result: Record<
       string,
-      { sickDaysThisQuarter: number; needsMedicalCert: boolean; recentRequestCount: number; isFrequent: boolean; carryForwardExcess: number }
+      { sickDaysThisQuarter: number; needsMedicalCert: boolean; recentRequestCount: number; isFrequent: boolean }
     > = {};
     for (const u of allUsers) {
       const sickDaysThisQuarter = sickDaysRequestedInRange(allRequests, u.id, quarter.start, quarter.end);
       const recentRequestCount = countRecentApprovedRequests(allRequests, u.id);
-      const usage = usageByEmployee[u.id] ?? { annualUsed: 0, sickUsed: 0 };
-      const bal = leaveBalances[u.id];
-      const annualTotal = bal ? bal.annual_total : 0;
-      const annualRemaining = Math.max(annualTotal - usage.annualUsed, 0);
       result[u.id] = {
         sickDaysThisQuarter,
         needsMedicalCert: sickDaysThisQuarter >= MEDICAL_CERT_SICK_DAY_THRESHOLD,
         recentRequestCount,
         isFrequent: recentRequestCount >= FREQUENT_LEAVE_REQUEST_COUNT,
-        carryForwardExcess: Math.max(annualRemaining - ANNUAL_CARRY_FORWARD_CAP, 0),
       };
     }
     return result;
-  }, [allUsers, allRequests, leaveBalances, usageByEmployee]);
+  }, [allUsers, allRequests]);
 
   // "in the leaves history make sure to show the name filter, date filter
   // ... with the date ranges to select as well and proper search bar" —
@@ -709,12 +693,10 @@ export default function LeaveClient({
     const quarter = quarterRangeForDate();
     const sickDaysThisQuarter = sickDaysRequestedInRange(myRequests, viewerId, quarter.start, quarter.end);
     const recentRequestCount = countRecentApprovedRequests(myRequests, viewerId);
-    const annualRemaining = Math.max(mySummary.annual_total - mySummary.annual_used, 0);
     return {
       sickDaysThisQuarter,
       needsMedicalCert: sickDaysThisQuarter >= MEDICAL_CERT_SICK_DAY_THRESHOLD,
       isFrequent: recentRequestCount >= FREQUENT_LEAVE_REQUEST_COUNT,
-      carryForwardExcess: Math.max(annualRemaining - ANNUAL_CARRY_FORWARD_CAP, 0),
     };
   }, [mySummary, myRequests, viewerId]);
 
@@ -753,7 +735,11 @@ export default function LeaveClient({
   }, [startDate, endDate]);
 
   function setDayLeaveType(date: string, lt: LeaveType) {
-    setDayPlans((prev) => ({ ...prev, [date]: { leaveType: lt, half: prev[date]?.half ?? false } }));
+    const isSpecialVacationType = lt === "special_vacation" || lt === "special_vacation_banking";
+    setDayPlans((prev) => ({
+      ...prev,
+      [date]: { leaveType: lt, half: isSpecialVacationType ? false : prev[date]?.half ?? false },
+    }));
   }
 
   function toggleDayHalf(date: string) {
@@ -788,7 +774,40 @@ export default function LeaveClient({
   const sickRequested = typeSummary.sick ?? 0;
   const annualOverflow = Math.max(annualRequested - annualRemaining, 0);
   const sickOverflow = Math.max(sickRequested - sickRemaining, 0);
-  const insufficientBalanceBlocksSubmit = annualOverflow > 0 || sickOverflow > 0;
+
+  // Abeer, 2026-12-02: "special vacation leave day" can only be requested
+  // up to however many approved "special vacation work day" requests are
+  // still unspent — same overflow pattern as annual/sick above, just
+  // against the banked balance instead of an assigned total.
+  const specialVacationAvailable = mySummary
+    ? Math.max(mySummary.special_vacation_banked - mySummary.special_vacation_used, 0)
+    : 0;
+  const specialVacationLeaveDaysRequested = typeSummary.special_vacation ?? 0;
+  const specialVacationOverflow = Math.max(specialVacationLeaveDaysRequested - specialVacationAvailable, 0);
+
+  // Abeer, 2026-12-02: "only they can ask for special vacation workday on
+  // weekend... only leave day is allowed and only when there is a
+  // workday" — mirrors the server-side check in buildSegments
+  // (leaveActions.ts) so an invalid combination is caught before submit
+  // instead of only after a round trip.
+  const specialVacationWeekdayViolation = rangeDates.some((d) => {
+    const plan = dayPlans[d];
+    if (!plan) return false;
+    if (plan.leaveType === "special_vacation_banking" && !isWeekend(d)) return true;
+    if (plan.leaveType === "special_vacation" && isWeekend(d)) return true;
+    return false;
+  });
+
+  const insufficientBalanceBlocksSubmit =
+    annualOverflow > 0 || sickOverflow > 0 || specialVacationOverflow > 0 || specialVacationWeekdayViolation;
+
+  // Only offer "Special Vacation Leave day" once an approved, unspent
+  // "Special Vacation Work Day" exists — "so then only their special
+  // vacation leave day they'll be opening to see."
+  const leaveTypeOptionsForNewRequest =
+    specialVacationAvailable > 0
+      ? LEAVE_TYPE_OPTIONS
+      : LEAVE_TYPE_OPTIONS.filter((o) => o.value !== "special_vacation");
 
   // Abeer, 2026-11-29: "again i requested 8 sick leaves together, the
   // submit button was still there... as soon as its greater 3 then ask
@@ -1218,21 +1237,32 @@ export default function LeaveClient({
               <div className="rounded-lg border border-[color:var(--glass-border)] divide-y divide-[color:var(--glass-border)] max-h-72 overflow-y-auto scrollbar-y-thin">
                 {rangeDates.map((d) => {
                   const plan = dayPlans[d] ?? { leaveType: "annual" as LeaveType, half: false };
+                  // Abeer, 2026-12-02: "remove the half day logic from
+                  // there... we'll only give full days for special workday
+                  // and the leave for that" — no half/full toggle for
+                  // either Special Vacation type, always a full day.
+                  const isSpecialVacationType =
+                    plan.leaveType === "special_vacation" || plan.leaveType === "special_vacation_banking";
+                  const weekendViolation =
+                    (plan.leaveType === "special_vacation_banking" && !isWeekend(d)) ||
+                    (plan.leaveType === "special_vacation" && isWeekend(d));
                   return (
                     <div key={d} className="flex flex-col gap-1.5 px-3 py-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs text-muted">{formatDate(d)}</span>
-                        <button
-                          type="button"
-                          onClick={() => toggleDayHalf(d)}
-                          className={`shrink-0 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
-                            plan.half
-                              ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300"
-                              : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
-                          }`}
-                        >
-                          {plan.half ? "½ day" : "Full day"}
-                        </button>
+                        {!isSpecialVacationType && (
+                          <button
+                            type="button"
+                            onClick={() => toggleDayHalf(d)}
+                            className={`shrink-0 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                              plan.half
+                                ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300"
+                                : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
+                            }`}
+                          >
+                            {plan.half ? "½ day" : "Full day"}
+                          </button>
+                        )}
                       </div>
                       {/* Abeer, 2026-11-29: "show the full name there" — a
                           full-width row gives this enough room to show
@@ -1242,9 +1272,16 @@ export default function LeaveClient({
                       <Select
                         value={plan.leaveType}
                         onChange={(v) => setDayLeaveType(d, v as LeaveType)}
-                        options={LEAVE_TYPE_OPTIONS}
+                        options={leaveTypeOptionsForNewRequest}
                         className="w-full"
                       />
+                      {weekendViolation && (
+                        <p className="text-[11px] text-red-600 dark:text-red-400">
+                          {plan.leaveType === "special_vacation_banking"
+                            ? "Special Vacation Work Day can only be a weekend date."
+                            : "Special Vacation Leave day can only be a weekday."}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -1279,6 +1316,10 @@ export default function LeaveClient({
                 `Only ${annualRemaining} annual day${annualRemaining === 1 ? "" : "s"} left — you've selected ${annualRequested}. `}
               {sickOverflow > 0 &&
                 `Only ${sickRemaining} sick day${sickRemaining === 1 ? "" : "s"} left — you've selected ${sickRequested}. `}
+              {specialVacationOverflow > 0 &&
+                `Only ${specialVacationAvailable} Special Vacation Work Day${specialVacationAvailable === 1 ? "" : "s"} banked — you've selected ${specialVacationLeaveDaysRequested} Leave day${specialVacationLeaveDaysRequested === 1 ? "" : "s"}. `}
+              {specialVacationWeekdayViolation &&
+                "Special Vacation Work Day must be a weekend date, and Special Vacation Leave day must be a weekday. "}
               Reduce the days above or change the leave type before submitting.
             </p>
           )}
@@ -1624,14 +1665,6 @@ export default function LeaveClient({
                             <FaExclamationTriangle className="h-2.5 w-2.5" /> Frequent
                           </span>
                         )}
-                        {warn && warn.carryForwardExcess > 0 && (
-                          <span
-                            title={`${warn.carryForwardExcess} unused day(s) will lapse at year-end — only ${ANNUAL_CARRY_FORWARD_CAP} carry forward`}
-                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300"
-                          >
-                            <FaExclamationTriangle className="h-2.5 w-2.5" /> {warn.carryForwardExcess}d lapsing
-                          </span>
-                        )}
                       </div>
                     );
                     const editButton = (
@@ -1883,8 +1916,16 @@ export default function LeaveClient({
                   <div key={empId} className="rounded-lg border border-[color:var(--glass-border)] p-3">
                     <p className="text-sm font-medium mb-2">{empName}</p>
                     <div className="flex flex-col gap-2">
-                      {rows.map((entry, i) => (
-                        <div key={i} className="flex flex-wrap items-center gap-2">
+                      {rows.map((entry, i) => {
+                        const isSpecialVacationType =
+                          entry.leaveType === "special_vacation" || entry.leaveType === "special_vacation_banking";
+                        const weekendViolation =
+                          !!entry.date &&
+                          ((entry.leaveType === "special_vacation_banking" && !isWeekend(entry.date)) ||
+                            (entry.leaveType === "special_vacation" && isWeekend(entry.date)));
+                        return (
+                        <div key={i} className="flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
                           <div className="w-36">
                             <DatePicker value={entry.date} onChange={(v) => updateEntryRow(empId, i, { date: v })} placeholder="Date" />
                           </div>
@@ -1899,15 +1940,21 @@ export default function LeaveClient({
                             options={LEAVE_TYPE_OPTIONS}
                             className="w-56"
                           />
-                          <button
-                            type="button"
-                            onClick={() => updateEntryRow(empId, i, { half: !entry.half })}
-                            className={`shrink-0 px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
-                              entry.half ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300" : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
-                            }`}
-                          >
-                            {entry.half ? "½ day" : "Full day"}
-                          </button>
+                          {/* Abeer, 2026-12-02: "half day removal" — no
+                              half/full toggle for either Special Vacation
+                              type here either, same as the employee's own
+                              New Request form. */}
+                          {!isSpecialVacationType && (
+                            <button
+                              type="button"
+                              onClick={() => updateEntryRow(empId, i, { half: !entry.half })}
+                              className={`shrink-0 px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                                entry.half ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300" : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
+                              }`}
+                            >
+                              {entry.half ? "½ day" : "Full day"}
+                            </button>
+                          )}
                           {rows.length > 1 && (
                             <button
                               type="button"
@@ -1919,7 +1966,16 @@ export default function LeaveClient({
                             </button>
                           )}
                         </div>
-                      ))}
+                        {weekendViolation && (
+                          <p className="text-[11px] text-red-600 dark:text-red-400">
+                            {entry.leaveType === "special_vacation_banking"
+                              ? "Special Vacation Work Day can only be a weekend date."
+                              : "Special Vacation Leave day can only be a weekday."}
+                          </p>
+                        )}
+                        </div>
+                        );
+                      })}
                     </div>
                     <button
                       type="button"

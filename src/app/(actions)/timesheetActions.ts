@@ -1,27 +1,38 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
-import { requireSession, requireSuperAdminOnly } from "@/lib/session";
+import { requireSession, requireSuperAdminOnly, isSuperAdminOnly } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { canSubmitDay, isWeekUnlocked, hasCommentMismatch } from "@/lib/timesheetMath";
 import { isWeekend, getPrecedingWeekdays } from "@/lib/dateUtils";
 import { isProjectSelectableBySession } from "@/lib/projectVisibility";
-import { SPECIAL_VACATION_BANKING_CATEGORY, SYSTEM_MANAGED_CATEGORIES } from "@/lib/constants";
-import type { Project } from "@/lib/types";
+import {
+  SPECIAL_VACATION_BANKING_CATEGORY,
+  SYSTEM_MANAGED_CATEGORIES,
+  SUPER_ADMIN_WEEK_GATE_EXEMPT_THROUGH,
+} from "@/lib/constants";
+import type { Project, SessionPayload } from "@/lib/types";
 
 /**
  * Server-side check for the "finish last week before starting a new one"
  * gate — queries only the 5 specific preceding weekdays (which may span
  * into the previous month) rather than assuming they fall in the same
  * month as `dateStr`.
+ *
+ * Abeer, 2026-12-02: "open the november as well completely and till
+ * december this week then it will be normal from them as well" — a Super
+ * Admin is exempt through SUPER_ADMIN_WEEK_GATE_EXEMPT_THROUGH (genuinely
+ * open/editable, not a fake "already submitted" placeholder); from the
+ * following Monday the gate applies to them exactly like anyone else.
  */
-async function checkWeekUnlocked(employeeId: string, dateStr: string): Promise<boolean> {
+async function checkWeekUnlocked(session: SessionPayload, dateStr: string): Promise<boolean> {
   if (isWeekend(dateStr)) return true;
+  if (isSuperAdminOnly(session) && dateStr <= SUPER_ADMIN_WEEK_GATE_EXEMPT_THROUGH) return true;
   const priorWeekdays = getPrecedingWeekdays(dateStr);
   const { data: submitted, error } = await supabaseAdmin
     .from("submitted_days")
     .select("entry_date")
-    .eq("employee_id", employeeId)
+    .eq("employee_id", session.userId)
     .in("entry_date", priorWeekdays);
   if (error) throw error;
   return isWeekUnlocked(dateStr, new Set((submitted ?? []).map((s) => s.entry_date)));
@@ -79,7 +90,9 @@ export async function updateTimesheetCellAction(
     return { success: false, error: "This day is locked and cannot be edited." };
   }
 
-  if (!(await checkWeekUnlocked(session.userId, dateStr))) {
+  // Abeer, 2026-12-02: "remove that week lock logic as well" — a
+  // Consultant's timesheet is hours + project + submit only.
+  if (session.userType !== "consultant" && !(await checkWeekUnlocked(session, dateStr))) {
     return {
       success: false,
       error: "You must fully submit last week (Mon-Fri) before entering hours for this week.",
@@ -142,7 +155,9 @@ export async function submitDayAction(dateStr: string): Promise<SubmitDayResult>
     return { success: false, error: "Day already submitted" };
   }
 
-  if (!(await checkWeekUnlocked(session.userId, dateStr))) {
+  const isConsultant = session.userType === "consultant";
+
+  if (!isConsultant && !(await checkWeekUnlocked(session, dateStr))) {
     return {
       success: false,
       error: "You must fully submit last week (Mon-Fri) before submitting this week.",
@@ -180,29 +195,40 @@ export async function submitDayAction(dateStr: string): Promise<SubmitDayResult>
       .reduce((sum, e) => sum + Number(e.hours ?? 0), 0)
   );
 
-  const check = canSubmitDay(dateStr, totalExcludingOvertimeLogged, bankingHours);
-  if (!check.ok) {
-    return { success: false, error: check.reason };
-  }
+  // Abeer, 2026-12-02: "no 7.75 rule... only they'll put the hours and
+  // they will submit it" — a Consultant's day only needs any hours
+  // logged at all, no mandatory comment, no comment-breakdown checks
+  // (they have no comment UI to create a breakdown with in the first
+  // place).
+  if (isConsultant) {
+    if (totalExcludingOvertimeLogged <= 0) {
+      return { success: false, error: "Log at least some hours before submitting." };
+    }
+  } else {
+    const check = canSubmitDay(dateStr, totalExcludingOvertimeLogged, bankingHours);
+    if (!check.ok) {
+      return { success: false, error: check.reason };
+    }
 
-  // New rule (server-side mirror of the client's dayHasCommentMismatch):
-  // a project row's hours must still match the sum of its own saved
-  // comment breakdown — catches a cell edited directly after a structured
-  // comment was already saved for it, which the client hides the Submit
-  // button for but a direct action call could otherwise bypass.
-  for (const e of entries ?? []) {
-    if (!e.project_id) continue;
-    if (hasCommentMismatch(Number(e.hours ?? 0), e.comment)) {
-      const { data: project } = await supabaseAdmin
-        .from("projects")
-        .select("name")
-        .eq("id", e.project_id)
-        .maybeSingle();
-      const projectName = project?.name ?? "Unknown Project";
-      return {
-        success: false,
-        error: `'${projectName}''s hours don't match its saved comment breakdown. Open the comment and re-save it, or adjust the hours to match.`,
-      };
+    // New rule (server-side mirror of the client's dayHasCommentMismatch):
+    // a project row's hours must still match the sum of its own saved
+    // comment breakdown — catches a cell edited directly after a structured
+    // comment was already saved for it, which the client hides the Submit
+    // button for but a direct action call could otherwise bypass.
+    for (const e of entries ?? []) {
+      if (!e.project_id) continue;
+      if (hasCommentMismatch(Number(e.hours ?? 0), e.comment)) {
+        const { data: project } = await supabaseAdmin
+          .from("projects")
+          .select("name")
+          .eq("id", e.project_id)
+          .maybeSingle();
+        const projectName = project?.name ?? "Unknown Project";
+        return {
+          success: false,
+          error: `'${projectName}''s hours don't match its saved comment breakdown. Open the comment and re-save it, or adjust the hours to match.`,
+        };
+      }
     }
   }
 
@@ -210,7 +236,7 @@ export async function submitDayAction(dateStr: string): Promise<SubmitDayResult>
   // 7.75 check above): every REAL PROJECT row with hours > 0 must have a
   // non-empty saved comment. A comment of '[]' (an emptied structured
   // breakdown) counts as missing, same as v1. Categories are exempt.
-  if (!isWeekend(dateStr)) {
+  if (!isConsultant && !isWeekend(dateStr)) {
     for (const e of entries ?? []) {
       if (!e.project_id) continue; // categories don't require a comment
       const hours = Number(e.hours ?? 0);
@@ -301,7 +327,9 @@ export async function addProjectRowAction(projectId: string, firstDateOfMonth: s
     return { success: false, error: "This project isn't available to your account." };
   }
 
-  if (!(await checkWeekUnlocked(session.userId, firstDateOfMonth))) {
+  // Abeer, 2026-12-02: "remove that week lock logic as well" — a
+  // Consultant's timesheet is hours + project + submit only.
+  if (session.userType !== "consultant" && !(await checkWeekUnlocked(session, firstDateOfMonth))) {
     return {
       success: false,
       error: "You must fully submit last week (Mon-Fri) before entering hours for this week.",

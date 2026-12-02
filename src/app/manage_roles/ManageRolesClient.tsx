@@ -5,7 +5,7 @@ import { useFormStatus } from "react-dom";
 import { useActionState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { PublicUser, AccessLevel, UserType, LeaveBalance } from "@/lib/types";
+import type { PublicUser, AccessLevel, UserType, EmploymentStatus, LeaveBalance } from "@/lib/types";
 import { updateUserRoleAction } from "@/app/(actions)/roleActions";
 import {
   createEmployeeAction,
@@ -16,7 +16,9 @@ import {
 import Select from "@/components/Select";
 import Modal from "@/components/Modal";
 import LeaveBalanceModal from "@/components/LeaveBalanceModal";
+import Pagination from "@/components/Pagination";
 import { toast } from "@/lib/toast";
+import { PAGE_SIZE } from "@/lib/constants";
 import {
   FaUserShield,
   FaSave,
@@ -53,12 +55,17 @@ const USER_TYPE_OPTIONS = [
   { value: "accountant", label: "Accountant" },
   { value: "marketing_bd", label: "Marketing & BD" },
 ];
+const EMPLOYMENT_STATUS_OPTIONS = [
+  { value: "active", label: "Active" },
+  { value: "terminated", label: "Terminated" },
+];
 
 interface RowState {
   access_level: AccessLevel;
   user_type: UserType;
   email: string;
   job_title: string;
+  employment_status: EmploymentStatus;
 }
 
 function toRowState(u: PublicUser): RowState {
@@ -67,6 +74,7 @@ function toRowState(u: PublicUser): RowState {
     user_type: u.user_type ?? "employee",
     email: u.email ?? "",
     job_title: u.job_title ?? "",
+    employment_status: u.employment_status ?? "active",
   };
 }
 
@@ -116,6 +124,11 @@ export default function ManageRolesClient({
   const [leaveTarget, setLeaveTarget] = useState<PublicUser | null>(null);
   const [, startTransition] = useTransition();
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<UserType | "terminated" | "all">("all");
+  // Abeer, 2026-12-02: "add pagination of 10 so that load is balanced
+  // properly" — same 10-per-page convention (PAGE_SIZE) every other
+  // paginated list in the app uses.
+  const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [toDelete, setToDelete] = useState<PublicUser | null>(null);
   const [deletePending, startDeleteTransition] = useTransition();
@@ -146,7 +159,13 @@ export default function ManageRolesClient({
     const a = rows[id];
     const b = savedRows[id];
     if (!a || !b) return false;
-    return a.access_level !== b.access_level || a.user_type !== b.user_type || a.email !== b.email || a.job_title !== b.job_title;
+    return (
+      a.access_level !== b.access_level ||
+      a.user_type !== b.user_type ||
+      a.email !== b.email ||
+      a.job_title !== b.job_title ||
+      a.employment_status !== b.employment_status
+    );
   }
 
   function isFieldDirty(id: string, key: keyof RowState): boolean {
@@ -166,6 +185,7 @@ export default function ManageRolesClient({
       fd.set("user_type", row.user_type);
       fd.set("email", row.email);
       fd.set("job_title", row.job_title);
+      fd.set("employment_status", row.employment_status);
       const result = await updateUserRoleAction(id, fd);
       setPendingId(null);
       if (result.error) {
@@ -224,11 +244,26 @@ export default function ManageRolesClient({
 
   const filteredUsers = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return users;
-    return users.filter(
-      (u) => u.name.toLowerCase().includes(term) || u.username.toLowerCase().includes(term)
-    );
-  }, [users, search]);
+    return users.filter((u) => {
+      if (term && !u.name.toLowerCase().includes(term) && !u.username.toLowerCase().includes(term)) {
+        return false;
+      }
+      if (typeFilter === "all") return true;
+      if (typeFilter === "terminated") return u.employment_status === "terminated";
+      return (u.user_type ?? "employee") === typeFilter && u.employment_status !== "terminated";
+    });
+  }, [users, search, typeFilter]);
+
+  // Changing the search or filter can leave `page` pointing past the end
+  // of the now-shorter result — reset to page 1 whenever either changes.
+  useEffect(() => {
+    setPage(1);
+  }, [search, typeFilter]);
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+  const pagedUsers = filteredUsers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div className="w-full">
@@ -270,28 +305,52 @@ export default function ManageRolesClient({
         )}
       </div>
 
+      {/* Abeer, 2026-12-02: "give a filter there so that they can directly
+          click on the filter for normal users, consultants, employees,
+          interns, marketing and BD" — plus Terminated, since that's now a
+          real category too (see EMPLOYMENT_STATUS_OPTIONS above). */}
+      <div className="flex flex-wrap gap-1.5 mb-4">
+        {([{ value: "all", label: "All" }, ...USER_TYPE_OPTIONS, { value: "terminated", label: "Terminated" }] as const).map(
+          (opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setTypeFilter(opt.value as typeof typeFilter)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                typeFilter === opt.value
+                  ? "bg-accent text-white border-accent"
+                  : "border-[color:var(--glass-border)] text-muted hover:bg-accent/10"
+              }`}
+            >
+              {opt.label}
+            </button>
+          )
+        )}
+      </div>
+
       <div className="glass !p-0 overflow-hidden">
         <div className="overflow-x-auto scrollbar-x-thin">
           <table className="w-full text-sm table-fixed">
             <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-muted">
               <tr>
-                <th className="px-3 py-3 w-[15%]">Employee</th>
-                <th className="px-3 py-3 w-[13%]">Access level</th>
-                <th className="px-3 py-3 w-[13%]">User type</th>
-                <th className="px-3 py-3 w-[20%]">Email</th>
-                <th className="px-3 py-3 w-[17%]">Job title</th>
-                <th className="px-3 py-3 w-[22%]">Actions</th>
+                <th className="px-3 py-3 w-[14%]">Employee</th>
+                <th className="px-3 py-3 w-[11%]">Access level</th>
+                <th className="px-3 py-3 w-[11%]">User type</th>
+                <th className="px-3 py-3 w-[10%]">Status</th>
+                <th className="px-3 py-3 w-[18%]">Email</th>
+                <th className="px-3 py-3 w-[15%]">Job title</th>
+                <th className="px-3 py-3 w-[21%]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {filteredUsers.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-muted">
+                  <td colSpan={7} className="px-4 py-8 text-center text-muted">
                     No employees match this search.
                   </td>
                 </tr>
               )}
-              {filteredUsers.map((u) => {
+              {pagedUsers.map((u) => {
                 const row = rows[u.id];
                 if (!row) return null;
                 const dirty = isRowDirty(u.id);
@@ -318,6 +377,14 @@ export default function ManageRolesClient({
                         options={USER_TYPE_OPTIONS}
                         disabled={row.access_level !== "user"}
                         className={fieldRing("user_type")}
+                      />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <Select
+                        value={row.employment_status}
+                        onChange={(v) => patch(u.id, { employment_status: v as EmploymentStatus })}
+                        options={EMPLOYMENT_STATUS_OPTIONS}
+                        className={fieldRing("employment_status")}
                       />
                     </td>
                     <td className="px-3 py-2.5">
@@ -389,6 +456,13 @@ export default function ManageRolesClient({
           </table>
         </div>
       </div>
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        totalItems={filteredUsers.length}
+        pageSize={PAGE_SIZE}
+      />
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Employee">
         <form action={createFormAction} className="flex flex-col gap-4">

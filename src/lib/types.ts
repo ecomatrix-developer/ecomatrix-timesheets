@@ -14,6 +14,12 @@ export type Role = "admin" | "employee";
 // null/undefined the same way: fall back to `role`, never assume a value.
 export type AccessLevel = "super_admin" | "admin" | "user";
 export type UserType = "employee" | "intern" | "consultant" | "accountant" | "marketing_bd";
+// v3 (supabase_patch_37) — "terminated" disables login and drops the user
+// from every employee-picker dropdown (Leave, Reports, Production
+// Planning...), but keeps their row and every historical record (own
+// timesheets/reports/documents) exactly as-is. Separate from `user_type`
+// so their original Employee/Intern/Consultant/etc. type is preserved.
+export type EmploymentStatus = "active" | "terminated";
 
 export interface User {
   id: string;
@@ -26,6 +32,7 @@ export interface User {
   access_level?: AccessLevel | null;
   user_type?: UserType | null;
   job_title?: string | null;
+  employment_status?: EmploymentStatus | null;
   created_at: string;
   updated_at: string;
 }

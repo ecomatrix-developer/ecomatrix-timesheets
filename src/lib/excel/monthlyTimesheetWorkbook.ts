@@ -1,7 +1,7 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { getAllProjects, getAllUsers, toProjectMap, toUserMap } from "@/lib/data";
+import { getAllProjects, getAllUsersWithRoles, toProjectMap, toUserMap } from "@/lib/data";
 import { getDateInfoForMonth, MONTH_NAMES } from "@/lib/dateUtils";
 import { TASK_NAME_TO_BUCKET } from "@/lib/taxonomy";
 import type { Project, PublicUser } from "@/lib/types";
@@ -750,7 +750,18 @@ export async function buildMonthlyTimesheetWorkbook(
   month: number,
   options: { clientNames?: string[] } = {}
 ): Promise<ExcelJS.Workbook> {
-  const [projects, users, entries] = await Promise.all([getAllProjects(), getAllUsers(), fetchMonthEntries(year, month)]);
+  // Abeer, 2026-12-02: "show the terminate users data in the export
+  // timesheet, we need that there even if thats terminated" — getAllUsers()
+  // now drops terminated employees (so they vanish from Leave/Reports
+  // pickers), but a terminated employee's real hours from before they left
+  // still belong in this export; getAllUsersWithRoles() is the one user
+  // list that was deliberately left unfiltered (Employees & Roles needs
+  // it too), so name resolution here still works for them.
+  const [projects, users, entries] = await Promise.all([
+    getAllProjects(),
+    getAllUsersWithRoles(),
+    fetchMonthEntries(year, month),
+  ]);
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Ecomatrix Timesheets";

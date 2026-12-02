@@ -139,6 +139,16 @@ export const ALL_USER_TYPES = USER_TYPE_OPTIONS.map((o) => o.value) as string[];
 // Standard weekday minimum hours required before a day can be submitted.
 export const STANDARD_DAILY_HOURS = 7.75;
 
+// Abeer, 2026-12-02: "open the november as well completely and till
+// december this week then it will be normal from them as well" — Super
+// Admins get a one-time exemption from the week-gate (isWeekUnlocked)
+// through the end of the current week (Fri 2026-12-04), so November and
+// this week are genuinely open/editable for them, not just a fake
+// "already submitted" placeholder. From Mon 2026-12-07 the gate applies
+// to them exactly like anyone else. Safe to delete once this transition
+// period has passed.
+export const SUPER_ADMIN_WEEK_GATE_EXEMPT_THROUGH = "2026-12-04";
+
 // Rollout anchor for the "finish last week before starting a new one" gate
 // (see isWeekUnlocked in timesheetMath.ts) — deliberately NOT retroactive.
 // The gate only ever applies to a week whose PRECEDING week starts on or

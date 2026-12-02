@@ -6,13 +6,35 @@ import { calendarYearForDate, MEDICAL_CERT_FOLDER_NAME } from "./leavePolicy";
 import { SALARY_SLIP_FOLDER_NAME, type RecentSalarySlip } from "./salarySlip";
 import { CATEGORIES_FOR_GRID, PRODUCTION_PLAN_ALWAYS_VISIBLE_LEAVE_CATEGORIES } from "./constants";
 
+// Abeer, 2026-12-02: "wherever there is a employee or user dropdown such
+// as leaves or reports, they will be removed from there since they are
+// archived or terminated employees" — this is the shared primitive behind
+// every one of those pickers (Leave, Reports, Dashboard, Reopen
+// Timesheets, Insights), so excluding employment_status = 'terminated'
+// here once covers all of them. Their row/history is untouched — only
+// getAllUsersWithRoles() (Employees & Roles' own list, where a Super Admin
+// still needs to see and manage them) is exempt from this filter.
 export async function getAllUsers(): Promise<PublicUser[]> {
   const { data, error } = await supabaseAdmin
     .from("users")
-    .select("id, mongo_id, username, name, role, created_at, updated_at")
+    .select("id, mongo_id, username, name, role, employment_status, created_at, updated_at")
     .order("name");
-  if (error) throw error;
-  return data as PublicUser[];
+  if (error) {
+    // employment_status column doesn't exist yet (supabase_patch_37 not
+    // run) — this primitive backs too many pages (Dashboard, Reports...)
+    // to let a missing optional column 500 all of them; fall back to the
+    // pre-patch_37 shape, nobody filtered out.
+    if (error.code === "42703") {
+      const fallback = await supabaseAdmin
+        .from("users")
+        .select("id, mongo_id, username, name, role, created_at, updated_at")
+        .order("name");
+      if (fallback.error) throw fallback.error;
+      return fallback.data as PublicUser[];
+    }
+    throw error;
+  }
+  return (data as PublicUser[]).filter((u) => u.employment_status !== "terminated");
 }
 
 export async function getUserByUsername(username: string): Promise<User | null> {
@@ -54,10 +76,26 @@ const getAllUsersWithRolesUncached = async (): Promise<PublicUser[]> => {
   const { data, error } = await supabaseAdmin
     .from("users")
     .select(
-      "id, mongo_id, username, name, role, email, access_level, user_type, job_title, created_at, updated_at"
+      "id, mongo_id, username, name, role, email, access_level, user_type, job_title, employment_status, created_at, updated_at"
     )
     .order("name");
-  if (error) throw error;
+  if (error) {
+    // employment_status column doesn't exist yet (supabase_patch_37 not
+    // run) — same fallback as getAllUsers above; this also backs
+    // Production Planning and Insights via the eligible-employees helpers
+    // below, not just Employees & Roles.
+    if (error.code === "42703") {
+      const fallback = await supabaseAdmin
+        .from("users")
+        .select(
+          "id, mongo_id, username, name, role, email, access_level, user_type, job_title, created_at, updated_at"
+        )
+        .order("name");
+      if (fallback.error) throw fallback.error;
+      return fallback.data as PublicUser[];
+    }
+    throw error;
+  }
   return data as PublicUser[];
 };
 export const getAllUsersWithRoles = unstable_cache(getAllUsersWithRolesUncached, ["all-users-with-roles"], {
@@ -85,6 +123,7 @@ export async function getProductionPlanEligibleEmployees(): Promise<PublicUser[]
     (u) =>
       u.user_type !== "consultant" &&
       u.user_type !== "accountant" &&
+      u.employment_status !== "terminated" &&
       !PRODUCTION_PLAN_EXCLUDED_NAMES.has(u.name)
   );
 }
@@ -101,7 +140,9 @@ const INSIGHTS_EXCLUDED_NAMES = new Set(["Arti Rathi"]);
 
 export async function getInsightsEligibleEmployees(): Promise<PublicUser[]> {
   const users = await getAllUsersWithRoles();
-  return users.filter((u) => u.user_type !== "accountant" && !INSIGHTS_EXCLUDED_NAMES.has(u.name));
+  return users.filter(
+    (u) => u.user_type !== "accountant" && u.employment_status !== "terminated" && !INSIGHTS_EXCLUDED_NAMES.has(u.name)
+  );
 }
 
 // Same super_admin/admin resolution isSuperAdminOnly()/isAdminOrAbove() use
@@ -124,7 +165,10 @@ function rowIsAdminOrAbove(u: Pick<PublicUser, "role" | "access_level">): boolea
  */
 export async function getSuperAdminEmails(): Promise<string[]> {
   const users = await getAllUsersWithRoles();
-  return users.filter(rowIsSuperAdmin).map((u) => u.email).filter((e): e is string => !!e);
+  return users
+    .filter((u) => rowIsSuperAdmin(u) && u.employment_status !== "terminated")
+    .map((u) => u.email)
+    .filter((e): e is string => !!e);
 }
 
 /**
@@ -133,7 +177,10 @@ export async function getSuperAdminEmails(): Promise<string[]> {
  */
 export async function getAdminAndSuperAdminEmails(): Promise<string[]> {
   const users = await getAllUsersWithRoles();
-  return users.filter(rowIsAdminOrAbove).map((u) => u.email).filter((e): e is string => !!e);
+  return users
+    .filter((u) => rowIsAdminOrAbove(u) && u.employment_status !== "terminated")
+    .map((u) => u.email)
+    .filter((e): e is string => !!e);
 }
 
 export async function getUserById(id: string): Promise<PublicUser | null> {

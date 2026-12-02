@@ -3,7 +3,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { requireSuperAdminOnly } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import type { AccessLevel, UserType } from "@/lib/types";
+import type { AccessLevel, EmploymentStatus, UserType } from "@/lib/types";
 
 export interface UpdateUserRoleState {
   error?: string;
@@ -12,6 +12,7 @@ export interface UpdateUserRoleState {
 
 const ACCESS_LEVELS: AccessLevel[] = ["super_admin", "admin", "user"];
 const USER_TYPES: UserType[] = ["employee", "intern", "consultant", "accountant", "marketing_bd"];
+const EMPLOYMENT_STATUSES: EmploymentStatus[] = ["active", "terminated"];
 
 /**
  * Super-Admin-only. Updates a single user's v3.0 role fields. Will fail
@@ -30,12 +31,18 @@ export async function updateUserRoleAction(
   const userType = String(formData.get("user_type") ?? "");
   const email = String(formData.get("email") ?? "").trim();
   const jobTitle = String(formData.get("job_title") ?? "").trim();
+  // v3 (supabase_patch_37) — defaults to "active" so older forms/callers
+  // that don't send this field never accidentally terminate someone.
+  const employmentStatus = String(formData.get("employment_status") ?? "active");
 
   if (!ACCESS_LEVELS.includes(accessLevel as AccessLevel)) {
     return { error: "Invalid access level." };
   }
   if (!USER_TYPES.includes(userType as UserType)) {
     return { error: "Invalid user type." };
+  }
+  if (!EMPLOYMENT_STATUSES.includes(employmentStatus as EmploymentStatus)) {
+    return { error: "Invalid employment status." };
   }
 
   const { error } = await supabaseAdmin
@@ -45,6 +52,7 @@ export async function updateUserRoleAction(
       user_type: userType,
       email: email || null,
       job_title: jobTitle || null,
+      employment_status: employmentStatus,
     })
     .eq("id", userId);
 

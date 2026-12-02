@@ -24,6 +24,7 @@ import {
   sumApprovedSickDaysInRange,
   sickDaysRequestedInRange,
 } from "@/lib/leavePolicy";
+import { isWeekend } from "@/lib/dateUtils";
 import { STANDARD_DAILY_HOURS, ALLOW_BACKFILLED_LEAVE_REQUEST_DATES } from "@/lib/constants";
 import type { LeaveType } from "@/lib/types";
 
@@ -243,7 +244,14 @@ function buildSegments(
   // createLeaveRequestAction (self-service requests); addLeaveForEmployeeAction
   // is an explicit admin override and always omits it, trusting the Super
   // Admin's own judgement.
-  remaining?: { annual: number; sick: number }
+  remaining?: { annual: number; sick: number },
+  // Abeer, 2026-12-02: "special vacation leave day" should only be
+  // requestable up to however many "special vacation work day" requests
+  // have actually been approved and not yet spent — the live
+  // special_vacation_banked - special_vacation_used balance, passed only
+  // by createLeaveRequestAction. Omitted (undefined) skips the check
+  // entirely, same admin-override reasoning as `remaining` above.
+  specialVacationAvailable?: number
 ): DaySegment[] | { error: string } {
   if (!Array.isArray(rawDayPlans)) return { error: "Missing day-by-day leave selections." };
 
@@ -253,13 +261,47 @@ function buildSegments(
     if (!raw || typeof raw.date !== "string") continue;
     if (!validDates.includes(raw.date)) continue; // outside the picked range — ignore, don't trust
     if (typeof raw.leave_type !== "string" || !LEAVE_TYPES.includes(raw.leave_type as LeaveType)) continue;
-    byDate.set(raw.date, { leaveType: raw.leave_type as LeaveType, half: raw.half === true });
+    const leaveType = raw.leave_type as LeaveType;
+    // Abeer, 2026-12-02: "special vacation workday" is always a weekend
+    // worked; "special vacation leave day" is always a weekday taken off
+    // — neither ever has a half-day version ("we'll only give full days
+    // for special workday and the leave for that").
+    const isSpecialVacationType = leaveType === "special_vacation" || leaveType === "special_vacation_banking";
+    byDate.set(raw.date, { leaveType, half: isSpecialVacationType ? false : raw.half === true });
   }
 
   // Every date in the range must have a valid plan — a gap means the
   // client sent something malformed/tampered with, not a real request.
   if (validDates.some((d) => !byDate.has(d))) {
     return { error: "Each date in the range needs a leave type. Please try again." };
+  }
+
+  // Abeer, 2026-12-02: "only they can ask for special vacation workday on
+  // weekend... only leave day is allowed and only when there is a
+  // workday" — server-side source of truth; the client's own picker
+  // mirrors this to avoid a round trip, but this is what's actually
+  // enforced.
+  for (const date of validDates) {
+    const plan = byDate.get(date)!;
+    if (plan.leaveType === "special_vacation_banking" && !isWeekend(date)) {
+      return { error: `Special Vacation Work Day can only be requested for a weekend date (${date} is a weekday).` };
+    }
+    if (plan.leaveType === "special_vacation" && isWeekend(date)) {
+      return { error: `Special Vacation Leave day can only be requested for a weekday (${date} is a weekend).` };
+    }
+  }
+
+  // Abeer, 2026-12-02: "so then only their special vacation leave day
+  // they'll be opening to see" — the client already hides this option
+  // once the balance is 0, but a direct action call could still send it,
+  // so re-check the live balance here too.
+  if (specialVacationAvailable !== undefined) {
+    const specialVacationDaysRequested = validDates.filter((d) => byDate.get(d)!.leaveType === "special_vacation").length;
+    if (specialVacationDaysRequested > specialVacationAvailable) {
+      return {
+        error: "You don't have enough approved Special Vacation Work Day balance for this many Leave day(s).",
+      };
+    }
   }
 
   // Overflow pass: walk the range in date order, spending down the
@@ -346,6 +388,12 @@ export async function createLeaveRequestAction(
   formData: FormData
 ): Promise<LeaveRequestState> {
   const session = await requireSession();
+  // Abeer, 2026-12-02: "there would be no leave portal for consultant" —
+  // same defense-in-depth as /leave/page.tsx's redirect, in case this
+  // action is ever called directly.
+  if (session.userType === "consultant") {
+    return { error: "Leave requests aren't available for Consultants." };
+  }
 
   const startDate = String(formData.get("start_date") ?? "");
   const endDate = String(formData.get("end_date") ?? "");
@@ -437,7 +485,8 @@ export async function createLeaveRequestAction(
     sick: Math.max(mySummary.sick_total - mySummary.sick_used, 0),
   };
 
-  const segmentsResult = buildSegments(startDate, endDate, rawDayPlans, remaining);
+  const specialVacationAvailable = Math.max(mySummary.special_vacation_banked - mySummary.special_vacation_used, 0);
+  const segmentsResult = buildSegments(startDate, endDate, rawDayPlans, remaining, specialVacationAvailable);
   if ("error" in segmentsResult) return { error: segmentsResult.error };
   const segments = segmentsResult;
 
@@ -579,7 +628,20 @@ export async function addLeaveForEmployeeAction(
   for (const raw of rawEntries as AdminLeaveEntryInput[]) {
     if (!raw || typeof raw.date !== "string" || !dateFormat.test(raw.date)) continue;
     if (typeof raw.leave_type !== "string" || !LEAVE_TYPES.includes(raw.leave_type as LeaveType)) continue;
-    byDate.set(raw.date, { leaveType: raw.leave_type as LeaveType, half: raw.half === true });
+    const leaveType = raw.leave_type as LeaveType;
+    // Abeer, 2026-12-02: "make those work day and leave day logic along
+    // with weekends and weekday logic and half day removal inside the
+    // superadmin add leave for employee as its working properly in the
+    // users view" — same rules buildSegments enforces for the employee's
+    // own request form, applied here too.
+    const isSpecialVacationType = leaveType === "special_vacation" || leaveType === "special_vacation_banking";
+    if (leaveType === "special_vacation_banking" && !isWeekend(raw.date)) {
+      return { error: `Special Vacation Work Day can only be for a weekend date (${raw.date} is a weekday).` };
+    }
+    if (leaveType === "special_vacation" && isWeekend(raw.date)) {
+      return { error: `Special Vacation Leave day can only be for a weekday (${raw.date} is a weekend).` };
+    }
+    byDate.set(raw.date, { leaveType, half: isSpecialVacationType ? false : raw.half === true });
   }
   if (byDate.size === 0) {
     return { error: "Add at least one valid date." };

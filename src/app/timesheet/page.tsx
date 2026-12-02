@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/session";
+import { getSession, isSuperAdminOnly } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getDateInfoForMonth, todayYearMonth } from "@/lib/dateUtils";
 import { mergeGridEntryCell } from "@/lib/timesheetMath";
-import { CATEGORIES_FOR_GRID } from "@/lib/constants";
+import { CATEGORIES_FOR_GRID, SUPER_ADMIN_WEEK_GATE_EXEMPT_THROUGH } from "@/lib/constants";
 import { getTimesheetTaxonomy } from "@/lib/data";
 import { buildProjectTaskMap, buildProjectScopeNameMap } from "@/lib/taxonomy";
 import { filterSelectableProjects } from "@/lib/projectVisibility";
@@ -145,6 +145,20 @@ export default async function TimesheetPage({
     else if (e.category === "Special Vacation Banking") specialVacationBankedYear += hours;
   }
 
+  // Abeer, 2026-12-02: "the complete logic for the timesheets will be
+  // like it's completely open... remove all the categories of PTO,
+  // training, research, leaves" — a Consultant never sees any category
+  // row at all; the rest of the "no 7.75/no overtime/no week lock/no
+  // mandatory comment" behavior lives in TimesheetGrid/timesheetActions,
+  // gated on isConsultant/session.userType directly.
+  const isConsultant = session.userType === "consultant";
+
+  // Abeer, 2026-12-02: "open the november as well completely and till
+  // december this week then it will be normal from them as well" —
+  // undefined for anyone but a Super Admin, so TimesheetGrid's week-gate
+  // bypass only ever applies to them.
+  const weekGateOpenThrough = isSuperAdminOnly(session) ? SUPER_ADMIN_WEEK_GATE_EXEMPT_THROUGH : undefined;
+
   const projects = (allProjects ?? []) as Project[];
   // v3.0 (supabase_patch_12): the FULL list still goes to `projects` so
   // rows the employee already has hours against keep rendering their
@@ -158,7 +172,7 @@ export default async function TimesheetPage({
         key={`${year}-${month}`}
         projects={projects}
         selectableProjects={selectableProjects}
-        categories={[...CATEGORIES_FOR_GRID]}
+        categories={isConsultant ? [] : [...CATEGORIES_FOR_GRID]}
         dateInfo={dateInfo}
         entriesByDate={entriesByDate}
         submittedDates={[...submittedDates]}
@@ -170,6 +184,8 @@ export default async function TimesheetPage({
         projectTaskMap={projectTaskMap}
         projectScopeNames={projectScopeNames}
         scopes={scopes}
+        isConsultant={isConsultant}
+        weekGateOpenThrough={weekGateOpenThrough}
       />
     </PageTransition>
   );

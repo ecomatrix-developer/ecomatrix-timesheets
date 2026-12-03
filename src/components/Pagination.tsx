@@ -38,7 +38,10 @@ export default function Pagination({
   }
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1 py-3">
+    // mb-16: reserves space below so the fixed bottom-right AI chat bubble
+    // (AIAssistantWidget, bottom-5 right-5) never sits on top of the page
+    // controls when this is the last thing on the page.
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1 py-3 mb-16 sm:mb-0 sm:pr-20">
       <p className="text-xs text-muted">
         Showing <span className="font-medium text-foreground">{start}</span>–
         <span className="font-medium text-foreground">{end}</span> of{" "}

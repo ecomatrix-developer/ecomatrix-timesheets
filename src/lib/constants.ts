@@ -178,7 +178,7 @@ export const STANDARD_WEEKLY_HOURS = 38.75;
 
 // Hard cap enforced on a single cell's hours for PTO / PTO BANKING — v1
 // reverts the value and shows a warning modal above this, never saves it.
-export const PTO_SINGLE_DAY_CAP = 4.0;
+export const PTO_SINGLE_DAY_CAP = 3.0;
 
 // v1 only accepts hours in quarter-hour increments (0.25 step) on every
 // timesheet cell; anything else is rejected and the cell is cleared.

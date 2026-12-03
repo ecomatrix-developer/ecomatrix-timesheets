@@ -1311,7 +1311,8 @@ export default function TimesheetGrid({
               <td className="sticky left-0 z-10 bg-amber-50 dark:bg-amber-950/60 px-3 py-1.5 border-r border-amber-100 dark:border-amber-800/40">Daily Total</td>
               {dateInfo.map((d) => (
                 <td key={d.date} className="px-2 py-1.5 text-center">
-                  {(dailyRegularTotals[d.date] ?? 0).toFixed(2)}
+                  {/* Consultants have no 7.75 cap — show the real hours logged. */}
+                  {((isConsultant ? dailyTotals[d.date] : dailyRegularTotals[d.date]) ?? 0).toFixed(2)}
                 </td>
               ))}
               {/* Matches v1 exactly: this footer cell (#grand-total) is the

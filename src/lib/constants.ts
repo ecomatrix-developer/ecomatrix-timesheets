@@ -133,6 +133,14 @@ export const USER_TYPE_OPTIONS = [
   { value: "consultant", label: "Consultant" },
   { value: "accountant", label: "Accountant" },
   { value: "marketing_bd", label: "Marketing & BD" },
+  // 2026-12-03: "Visible To category we need super admin there ... so that
+  // only superadmins can see those projects" — not a real UserType (no
+  // employee account is ever this), just a Visible-To pick that matches no
+  // real session.userType, so checking it alone hides the project from
+  // every ordinary account. Admin/Super Admin still see every project
+  // regardless of this list (isProjectSelectableBySession bypasses it for
+  // them), which is what makes this effectively "Super Admin only."
+  { value: "super_admin", label: "Super Admin" },
 ] as const;
 export const ALL_USER_TYPES = USER_TYPE_OPTIONS.map((o) => o.value) as string[];
 

@@ -647,6 +647,16 @@ export default function TimesheetGrid({
     return true;
   }
 
+  // 2026-12-03: "comments would be only input box rather any fixed set of
+  // comments" — a Super Admin-category project (identified by its linked
+  // "Super Admin" scope, via projectScopeNames — see projectCategories.ts)
+  // gets the plain free-text comment box instead of the structured
+  // hours/category breakdown every other project row uses.
+  function isFreeTextCommentProject(projectId: string | undefined): boolean {
+    if (!projectId) return false;
+    return !!projectScopeNames?.[projectId]?.includes("Super Admin");
+  }
+
   /**
    * Structured comment save for a REAL PROJECT row — mirrors v1's
    * saveCommentFromModal(): the grid cell's hours are REPLACED with the
@@ -1355,7 +1365,10 @@ export default function TimesheetGrid({
       <CommentModal
         open={!!commentTarget}
         onClose={() => setCommentTarget(null)}
-        isProject={!!commentTarget?.target.projectId}
+        isProject={
+          !!commentTarget?.target.projectId &&
+          !isFreeTextCommentProject(commentTarget.target.projectId)
+        }
         readOnly={
           readOnly ||
           (!!commentTarget &&

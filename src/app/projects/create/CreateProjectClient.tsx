@@ -9,7 +9,7 @@ import {
   CATEGORY_OPTIONS,
   CATEGORY_TO_SCOPE_NAME,
   CATEGORY_LABEL,
-  isMarketingOnly,
+  isNoNumberCategory,
   legacyTypeForCategories,
   type Category,
 } from "@/lib/projectCategories";
@@ -204,7 +204,7 @@ export default function CreateProjectClient({
 
   const [rows, setRows] = useState(() => {
     const row = blankRow(v3);
-    if (fullV3 && !isMarketingOnly(row.categories)) {
+    if (fullV3 && !isNoNumberCategory(row.categories)) {
       row.eco_number = nextPreviewNumber();
     }
     return [row];
@@ -213,7 +213,7 @@ export default function CreateProjectClient({
   function addRow() {
     setRows((prev) => {
       const row = blankRow(v3);
-      if (fullV3 && !isMarketingOnly(row.categories)) {
+      if (fullV3 && !isNoNumberCategory(row.categories)) {
         row.eco_number = nextPreviewNumber();
       }
       return [...prev, row];
@@ -234,10 +234,17 @@ export default function CreateProjectClient({
         if (r._id !== id) return r;
         const has = r.categories.includes(category);
         if (has && r.categories.length === 1) return r; // keep at least one checked
+        // 2026-12-03: "as soon as someone click on marketing and BD or
+        // superadmin then dont keep that energy selected by default" —
+        // Marketing & BD / Super Admin are standalone buckets, not meant
+        // to combine with Energy/BIM, so selecting one replaces whatever
+        // was checked instead of adding to it.
         const categories = has
           ? r.categories.filter((c) => c !== category)
-          : [...r.categories, category];
-        const marketingOnly = isMarketingOnly(categories);
+          : isNoNumberCategory([category])
+          ? [category]
+          : [...r.categories.filter((c) => !isNoNumberCategory([c])), category];
+        const marketingOnly = isNoNumberCategory(categories);
         // Assign a preview number the first time a row switches INTO a
         // numbered state (anything but Marketing & BD alone) — never
         // regenerate one that already exists.
@@ -331,7 +338,7 @@ export default function CreateProjectClient({
     e.preventDefault();
     if (fullV3) {
       for (const r of rows) {
-        const marketingOnly = isMarketingOnly(r.categories);
+        const marketingOnly = isNoNumberCategory(r.categories);
         if (!marketingOnly && !r.client_id) {
           toast.error("Pick a client for every project row.");
           return;
@@ -382,7 +389,7 @@ export default function CreateProjectClient({
             };
           }
 
-          const isMarketing = isMarketingOnly(row.categories);
+          const isMarketing = isNoNumberCategory(row.categories);
           const scopeIds = row.categories
             .map((c) => scopes.find((s) => s.name === CATEGORY_TO_SCOPE_NAME[c])?.id)
             .filter((id): id is string => !!id);
@@ -480,7 +487,7 @@ export default function CreateProjectClient({
                     </div>
                   </div>
 
-                  {isMarketingOnly(row.categories) ? (
+                  {isNoNumberCategory(row.categories) ? (
                     <div>
                       <label className="text-sm text-muted mb-1 block">Project Name *</label>
                       <input

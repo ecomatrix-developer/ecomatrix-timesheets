@@ -27,10 +27,17 @@ import type { ProjectScope } from "./types";
 //
 // Shared between CreateProjectClient and ProjectForm (edit) so both pages
 // present the exact same category experience.
+// 2026-12-03: "add one more category as superadmins ... there would be no
+// number for that like marketing and BD" — a second internal, no-client,
+// no-number bucket alongside Marketing & BD. Its comment modal is also
+// special-cased to a plain free-text box instead of the usual fixed task
+// list — see isNoNumberCategory below and TimesheetGrid's isProject check
+// (keyed off this scope name via projectScopeNames).
 export const CATEGORY_OPTIONS = [
   { value: "energy", label: "Energy" },
   { value: "bim", label: "BIM" },
   { value: "marketing_bd", label: "Marketing & BD" },
+  { value: "super_admin", label: "Super Admin" },
 ] as const;
 export type Category = (typeof CATEGORY_OPTIONS)[number]["value"];
 
@@ -38,16 +45,22 @@ export const CATEGORY_TO_SCOPE_NAME: Record<Category, string> = {
   energy: "Energy",
   bim: "BIM/CADD",
   marketing_bd: "Marketing & BD",
+  super_admin: "Super Admin",
 };
 export const CATEGORY_TO_LEGACY_TYPE: Record<Category, string> = {
   energy: "Energy Modelling",
   bim: "BIM and AutoCad",
   marketing_bd: "BIM and AutoCad",
+  // Reuses the same legacy bucket as Marketing & BD (not a new ProjectType
+  // value) so every page that still groups by the old flat project_type
+  // doesn't need touching — exactly how Marketing & BD itself works today.
+  super_admin: "BIM and AutoCad",
 };
 export const CATEGORY_LABEL: Record<Category, string> = {
   energy: "Energy",
   bim: "BIM",
   marketing_bd: "Marketing & BD",
+  super_admin: "Super Admin",
 };
 
 // Folds the old "BIM - Revit"/"BIM - CAD" scopes back onto the generic
@@ -62,6 +75,7 @@ const SCOPE_NAME_TO_CATEGORY: Record<string, Category> = {
   "BIM - Revit": "bim",
   "BIM - CAD": "bim",
   "Marketing & BD": "marketing_bd",
+  "Super Admin": "super_admin",
 };
 
 // Abeer, 2026-11-27: "remove the separate filters of bim cad and bim
@@ -76,6 +90,13 @@ export const RETIRED_SCOPE_NAMES = new Set(["BIM - Revit", "BIM - CAD"]);
 
 export function isMarketingOnly(categories: Category[]): boolean {
   return categories.length === 1 && categories[0] === "marketing_bd";
+}
+
+// Both internal, no-client buckets (Marketing & BD, Super Admin) skip the
+// project number/client fields the same way on the create-project form.
+const NO_NUMBER_CATEGORIES = new Set<Category>(["marketing_bd", "super_admin"]);
+export function isNoNumberCategory(categories: Category[]): boolean {
+  return categories.length === 1 && NO_NUMBER_CATEGORIES.has(categories[0]);
 }
 
 // Legacy project_type only has 2 buckets; BIM wins if checked at all

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { requireSession, requireSuperAdminOrAccountant, canAccessEmployeeDocuments, unlockMyDocuments, lockMyDocuments } from "@/lib/session";
-import { getDocumentById, getDocumentFolderById, getUserByUsername } from "@/lib/data";
+import { getDocumentById, getDocumentFolderById } from "@/lib/data";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { MEDICAL_CERT_FOLDER_NAME } from "@/lib/leavePolicy";
 
@@ -28,8 +28,15 @@ export async function verifyMyDocumentsPasswordAction(
     return { success: false, error: "Enter your password." };
   }
 
-  const user = await getUserByUsername(session.username);
-  if (!user) {
+  // Looked up by userId, not session.username — if a Super Admin changes
+  // this employee's email/username elsewhere while their session is still
+  // live, this must keep matching the same account either way.
+  const { data: user, error: lookupError } = await supabaseAdmin
+    .from("users")
+    .select("password_hash")
+    .eq("id", session.userId)
+    .maybeSingle();
+  if (lookupError || !user) {
     return { success: false, error: "Could not verify your account. Please log in again." };
   }
 

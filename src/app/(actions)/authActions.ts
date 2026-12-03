@@ -41,10 +41,22 @@ export async function loginAction(
     return { error: "Username and password are required." };
   }
 
-  // 2026-12-03: "make the email address also the one by which we will
-  // login" — accepts either in the same field, since usernames are old
-  // and some people only remember the email they were updated to.
-  const user = (await getUserByUsername(username)) ?? (await getUserByEmail(username));
+  // 2026-12-03: "make it like login would be on emails not usernames, so
+  // whatever email is there for that employee they will be able to login
+  // by that only" — email is now the real identifier. Checked by email
+  // FIRST so a stale/old email in the input never matches. Username is
+  // only a fallback for an employee with no email on file yet (e.g. before
+  // supabase_patch_7/38 have been run); once a user has an email set, a
+  // username-only match is explicitly rejected below so their old email
+  // (which may equal their username) can never log them in again.
+  let user = await getUserByEmail(username);
+  if (!user) {
+    const byUsername = await getUserByUsername(username);
+    if (byUsername && byUsername.email) {
+      return { error: "Please log in using your email address." };
+    }
+    user = byUsername;
+  }
   if (!user) {
     return { error: "Invalid credentials" };
   }

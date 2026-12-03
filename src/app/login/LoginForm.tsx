@@ -118,7 +118,7 @@ export default function LoginForm({ timeoutNotice }: { timeoutNotice?: boolean }
       <form action={formAction} className="flex flex-col gap-4">
         <div>
           <label className="text-sm font-medium mb-1 block" htmlFor="username">
-            Username or Email
+            Email
           </label>
           <input
             id="username"

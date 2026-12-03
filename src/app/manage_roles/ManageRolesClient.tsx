@@ -193,6 +193,9 @@ export default function ManageRolesClient({
       } else {
         toast.success("Role updated.");
         setSavedRows((prev) => ({ ...prev, [id]: row }));
+        // Username is now kept in sync with email server-side — refresh so
+        // the username column shown in this table doesn't stay stale.
+        router.refresh();
       }
     });
   }

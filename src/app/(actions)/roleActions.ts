@@ -48,12 +48,14 @@ export async function updateUserRoleAction(
   // 2026-12-03: "make the email address ... unique as well" — login now
   // also accepts email, so two accounts sharing one would make login
   // ambiguous. Checked here (not just the DB constraint) so the error is
-  // friendly even before supabase_patch_38 has been run.
+  // friendly even before supabase_patch_38 has been run. Also checked
+  // against "username" below, since that column is about to be synced to
+  // this same value.
   if (email) {
     const { data: existing, error: lookupError } = await supabaseAdmin
       .from("users")
       .select("id")
-      .ilike("email", email)
+      .or(`email.ilike.${email},username.ilike.${email}`)
       .neq("id", userId)
       .maybeSingle();
     if (lookupError && lookupError.code !== "PGRST204" && lookupError.code !== "42703") {
@@ -64,15 +66,27 @@ export async function updateUserRoleAction(
     }
   }
 
+  const update: Record<string, unknown> = {
+    access_level: accessLevel,
+    user_type: userType,
+    email: email || null,
+    job_title: jobTitle || null,
+    employment_status: employmentStatus,
+  };
+  // 2026-12-03: "that updated email must be updated on the username column
+  // ... because we have changed the emails basically thats our username" —
+  // many accounts were originally created with username === email, and
+  // login/password-reset/My Documents all key off username in places. Keep
+  // it in lockstep with email so changing one never silently breaks login
+  // via the other (a blank email leaves username untouched — it's never
+  // cleared back out).
+  if (email) {
+    update.username = email;
+  }
+
   const { error } = await supabaseAdmin
     .from("users")
-    .update({
-      access_level: accessLevel,
-      user_type: userType,
-      email: email || null,
-      job_title: jobTitle || null,
-      employment_status: employmentStatus,
-    })
+    .update(update)
     .eq("id", userId);
 
   if (error) {

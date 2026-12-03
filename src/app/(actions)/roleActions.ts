@@ -45,6 +45,25 @@ export async function updateUserRoleAction(
     return { error: "Invalid employment status." };
   }
 
+  // 2026-12-03: "make the email address ... unique as well" — login now
+  // also accepts email, so two accounts sharing one would make login
+  // ambiguous. Checked here (not just the DB constraint) so the error is
+  // friendly even before supabase_patch_38 has been run.
+  if (email) {
+    const { data: existing, error: lookupError } = await supabaseAdmin
+      .from("users")
+      .select("id")
+      .ilike("email", email)
+      .neq("id", userId)
+      .maybeSingle();
+    if (lookupError && lookupError.code !== "PGRST204" && lookupError.code !== "42703") {
+      return { error: lookupError.message };
+    }
+    if (existing) {
+      return { error: "That email is already in use by another user." };
+    }
+  }
+
   const { error } = await supabaseAdmin
     .from("users")
     .update({
@@ -67,6 +86,9 @@ export async function updateUserRoleAction(
       return {
         error: "Role management hasn't been set up yet. Contact your developer, then try again.",
       };
+    }
+    if (error.code === "23505") {
+      return { error: "That email is already in use by another user." };
     }
     return { error: error.message };
   }

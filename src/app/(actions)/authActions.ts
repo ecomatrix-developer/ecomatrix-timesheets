@@ -41,7 +41,10 @@ export async function loginAction(
     return { error: "Username and password are required." };
   }
 
-  const user = await getUserByUsername(username);
+  // 2026-12-03: "make the email address also the one by which we will
+  // login" — accepts either in the same field, since usernames are old
+  // and some people only remember the email they were updated to.
+  const user = (await getUserByUsername(username)) ?? (await getUserByEmail(username));
   if (!user) {
     return { error: "Invalid credentials" };
   }

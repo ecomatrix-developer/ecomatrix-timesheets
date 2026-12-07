@@ -86,7 +86,7 @@ export default function DateRangePicker({
   function handlePresetChange(value: DateRangePreset) {
     setPreset(value);
     setError("");
-    if (value !== "custom") {
+    if (value !== "custom" && value !== "all") {
       const range = getPresetDateRange(value);
       setFrom(range.from);
       setTo(range.to);

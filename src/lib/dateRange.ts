@@ -1,4 +1,4 @@
-export const DATE_RANGE_PRESETS = ["7d", "14d", "30d", "3m", "6m", "custom"] as const;
+export const DATE_RANGE_PRESETS = ["7d", "14d", "30d", "3m", "6m", "all", "custom"] as const;
 export type DateRangePreset = (typeof DATE_RANGE_PRESETS)[number];
 
 export interface DateRange {
@@ -39,7 +39,12 @@ function addMonths(date: string, months: number): string {
   return result.toISOString().slice(0, 10);
 }
 
-export function getPresetDateRange(preset: Exclude<DateRangePreset, "custom">, to = todayUTC()): DateRange {
+// 2026-12-07: "'All time' for complete available date range" — "all" has
+// no fixed "N days/months ago" math (it depends on the actual data, which
+// this generic util has no access to), so it's excluded here same as
+// "custom" and resolved by the caller instead (see Insights' own
+// allTimeRange, computed from the entries it already has in hand).
+export function getPresetDateRange(preset: Exclude<DateRangePreset, "custom" | "all">, to = todayUTC()): DateRange {
   const from = preset === "7d"
     ? addDays(to, -6)
     : preset === "14d"
@@ -60,7 +65,7 @@ export function resolveDateRange(params: DateRangeParams): DateRange {
     const to = params.dateFrom <= params.dateTo ? params.dateTo : params.dateFrom;
     return { from, to, preset: preset === "custom" ? "custom" : preset };
   }
-  if (preset === "custom") return getPresetDateRange("7d");
+  if (preset === "custom" || preset === "all") return getPresetDateRange("7d");
   return getPresetDateRange(preset);
 }
 

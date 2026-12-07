@@ -13,6 +13,10 @@ const PRESET_OPTIONS: { value: DateRangePreset; label: string }[] = [
   { value: "30d", label: "Last 30 days" },
   { value: "3m", label: "Last 3 months" },
   { value: "6m", label: "Last 6 months" },
+  // 2026-12-07: "'All time' for complete available date range" — only
+  // shown when the caller passes `allTimeRange` (see InsightsClient),
+  // since this util has no idea what the full data range actually is.
+  { value: "all", label: "All time" },
   { value: "custom", label: "Custom range" },
 ];
 
@@ -33,10 +37,12 @@ export default function CompactDateRange({
   value,
   onChange,
   className = "",
+  allTimeRange,
 }: {
   value: DateRange;
   onChange: (next: DateRange) => void;
   className?: string;
+  allTimeRange?: DateRange;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -100,6 +106,11 @@ export default function CompactDateRange({
 
   function choosePreset(preset: DateRangePreset) {
     if (preset === "custom") return;
+    if (preset === "all") {
+      if (allTimeRange) onChange(allTimeRange);
+      setOpen(false);
+      return;
+    }
     onChange(getPresetDateRange(preset));
     setOpen(false);
   }
@@ -146,7 +157,7 @@ export default function CompactDateRange({
             className="z-[120] overflow-hidden rounded-xl glass-strong"
           >
             <div className="flex flex-wrap gap-1 border-b border-[color:var(--glass-border)] p-2">
-              {PRESET_OPTIONS.map((option) => (
+              {PRESET_OPTIONS.filter((option) => option.value !== "all" || allTimeRange).map((option) => (
                 <button
                   key={option.value}
                   type="button"

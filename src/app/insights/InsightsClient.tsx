@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   BarChart,
@@ -206,6 +206,12 @@ function buildProjectStatus(projects: Project[], projectId: string, clientNames:
 
 type CardId = "project" | "employee" | "client" | "type" | "energy" | "leave" | "billable" | "trend";
 
+// 2026-12-07: "'All time' for complete available date range" — computed
+// once in InsightsClient from the entries it already has in hand, and
+// read here via context instead of threading a prop through every
+// ChartCard call site below.
+const AllTimeRangeContext = createContext<DateRange | undefined>(undefined);
+
 function ChartCard({
   title,
   caption,
@@ -227,6 +233,7 @@ function ChartCard({
   height?: number;
   children: React.ReactNode;
 }) {
+  const allTimeRange = useContext(AllTimeRangeContext);
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass p-4 flex flex-col">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
@@ -236,7 +243,7 @@ function ChartCard({
         </div>
         {range && onRangeChange && (
           <div className="flex items-center gap-1.5">
-            <CompactDateRange value={range} onChange={onRangeChange} />
+            <CompactDateRange value={range} onChange={onRangeChange} allTimeRange={allTimeRange} />
             {overridden && onReset && (
               <button
                 type="button"
@@ -291,6 +298,21 @@ export default function InsightsClient({
   const [projectScopeFilter, setProjectScopeFilter] = useState<string[]>([]);
   const [globalRange, setGlobalRange] = useState<DateRange>(() => getPresetDateRange("3m"));
   const [overrides, setOverrides] = useState<Partial<Record<CardId, DateRange>>>({});
+
+  // 2026-12-07: "'All time' for complete available date range" — the
+  // earliest/latest entry_date across ALL entries (page.tsx already ships
+  // the full, unfiltered history to the client, not just the globalRange
+  // window), so "All time" always covers every date that actually has data.
+  const allTimeRange = useMemo<DateRange | undefined>(() => {
+    if (entries.length === 0) return undefined;
+    let from = entries[0].entry_date;
+    let to = entries[0].entry_date;
+    for (const e of entries) {
+      if (e.entry_date < from) from = e.entry_date;
+      if (e.entry_date > to) to = e.entry_date;
+    }
+    return { from, to, preset: "all" };
+  }, [entries]);
 
   // Abeer, 2026-12-01: "based on that when we select the client it will
   // show all the projects of that particular client itself" / "add these
@@ -391,6 +413,7 @@ export default function InsightsClient({
   };
 
   return (
+    <AllTimeRangeContext.Provider value={allTimeRange}>
     <div className="w-full">
       <div className="mb-6 flex flex-col gap-4 border-b border-gray-200 pb-4">
         <h1 className="text-2xl font-semibold flex items-center gap-2">
@@ -488,7 +511,7 @@ export default function InsightsClient({
           </div>
           <div className="w-full sm:w-auto">
             <label className="text-xs text-muted block mb-1">Default date range (each chart below can override this)</label>
-            <CompactDateRange value={globalRange} onChange={setGlobalRange} />
+            <CompactDateRange value={globalRange} onChange={setGlobalRange} allTimeRange={allTimeRange} />
           </div>
         </div>
       </div>
@@ -697,6 +720,7 @@ export default function InsightsClient({
         </ChartCard>
       </div>
     </div>
+    </AllTimeRangeContext.Provider>
   );
 }
 

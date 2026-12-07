@@ -217,6 +217,11 @@ export const COMMENT_CATEGORIES = [
   "Email marketing",
   "Website",
   "Client Outreach",
+  // 2026-12-07: "in the all category options add a category called
+  // 'Strategy'" — added here too, even though this flat list is only the
+  // pre-taxonomy fallback; see supabase_patch_40 for the real, in-use
+  // taxonomy path (the tasks table).
+  "Strategy",
   // Abeer, 2026-11-27: "remove the option of other from comments across
   // all project types" — dropped here too, even though this flat list is
   // only the pre-taxonomy fallback; see supabase_patch_25 for the real,

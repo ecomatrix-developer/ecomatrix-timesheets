@@ -571,11 +571,21 @@ export default function TimesheetGrid({
   function validateHoursInput(
     target: CellTarget,
     hours: number
-  ): "pto-cap" | "quarter-hour" | null {
+  ): "pto-cap" | "quarter-hour" | "pto-sign" | "pto-banking-sign" | null {
     if (!Number.isFinite(hours)) return "quarter-hour";
     const categoryKey = (target.category ?? "").trim().toUpperCase();
-    if ((categoryKey === "PTO" || categoryKey === "PTO BANKING") && hours > PTO_SINGLE_DAY_CAP) {
+    if ((categoryKey === "PTO" || categoryKey === "PTO BANKING") && Math.abs(hours) > PTO_SINGLE_DAY_CAP) {
       return "pto-cap";
+    }
+    // 2026-12-07: "User can only input positive hours in PTO and negative
+    // hours (banked) in PTO banking. This will prevent accidental
+    // incorrect inputs." 0 is still allowed through either check — that's
+    // just clearing the cell, not a wrong-sign entry.
+    if (categoryKey === "PTO" && hours < 0) {
+      return "pto-sign";
+    }
+    if (categoryKey === "PTO BANKING" && hours > 0) {
+      return "pto-banking-sign";
     }
     // Guard against floating-point error the same way v1 does (0.001 tolerance).
     if (Math.abs(hours % 0.25) > 0.001 && Math.abs((hours % 0.25) - 0.25) > 0.001) {
@@ -640,6 +650,9 @@ export default function TimesheetGrid({
     const dayEntries = localData[date] ?? {};
     for (const row of rows) {
       if (!row.target.projectId) continue; // categories never require a comment
+      // 2026-12-07: "For Super admin projects, dont make comments
+      // mandatory to be able to submit" — same exemption as categories.
+      if (isFreeTextCommentProject(row.target.projectId)) continue;
       const entry = dayEntries[row.key];
       if (!entry || entry.hours <= 0) continue;
       if (!hasRequiredComment(entry.comment)) return false;
@@ -1212,6 +1225,16 @@ export default function TimesheetGrid({
                               toast.error(
                                 "Invalid entry. Please enter hours in multiples of 0.25 (e.g., 1.25, 1.5, 1.75)."
                               );
+                              input.value = cellVal?.hours ? String(cellVal.hours) : "";
+                              return;
+                            }
+                            if (problem === "pto-sign") {
+                              toast.error("PTO only accepts positive hours. Use PTO Banking for making up PTO (negative hours).");
+                              input.value = cellVal?.hours ? String(cellVal.hours) : "";
+                              return;
+                            }
+                            if (problem === "pto-banking-sign") {
+                              toast.error("PTO Banking only accepts negative hours (hours you're making up). Use PTO for positive hours taken.");
                               input.value = cellVal?.hours ? String(cellVal.hours) : "";
                               return;
                             }

@@ -237,8 +237,33 @@ export async function submitDayAction(dateStr: string): Promise<SubmitDayResult>
   // non-empty saved comment. A comment of '[]' (an emptied structured
   // breakdown) counts as missing, same as v1. Categories are exempt.
   if (!isConsultant && !isWeekend(dateStr)) {
+    // 2026-12-07: "For Super admin projects, dont make comments mandatory
+    // to be able to submit" — look up which of this day's project rows are
+    // linked to the "Super Admin" project_scopes row so those specific
+    // rows are exempt, same as categories already are.
+    const projectIds = Array.from(
+      new Set((entries ?? []).map((e) => e.project_id).filter((id): id is string => !!id))
+    );
+    let superAdminProjectIds = new Set<string>();
+    if (projectIds.length > 0) {
+      const { data: links } = await supabaseAdmin
+        .from("project_scope_links")
+        .select("project_id, project_scopes(name)")
+        .in("project_id", projectIds);
+      superAdminProjectIds = new Set(
+        (links ?? [])
+          .filter((l) => {
+            const scope = l.project_scopes as { name: string } | { name: string }[] | null;
+            const name = Array.isArray(scope) ? scope[0]?.name : scope?.name;
+            return name === "Super Admin";
+          })
+          .map((l) => l.project_id as string)
+      );
+    }
+
     for (const e of entries ?? []) {
       if (!e.project_id) continue; // categories don't require a comment
+      if (superAdminProjectIds.has(e.project_id)) continue;
       const hours = Number(e.hours ?? 0);
       if (hours <= 0) continue;
       const comment = (e.comment ?? "").trim();

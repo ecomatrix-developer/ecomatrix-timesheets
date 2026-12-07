@@ -35,7 +35,17 @@ export function isProjectSelectableBySession(project: Project, session: SessionP
   if (!session.userType || session.userType === "employee") {
     return !allowed || allowed.length === 0 || allowed.includes("employee");
   }
-  return !!allowed && allowed.includes(session.userType);
+  if (!allowed || !allowed.includes(session.userType)) return false;
+  // 2026-12-07: "not all projects are by default assigned to all
+  // consultants ... that project should only show in those consultant
+  // logins" — on top of the ordinary allow-list check above, a consultant
+  // must also be individually assigned. No assignment list means no
+  // consultant sees it yet, deliberately the opposite default of
+  // visible_user_types' own "everyone" fallback.
+  if (session.userType === "consultant") {
+    return !!project.visible_consultant_ids?.includes(session.userId);
+  }
+  return true;
 }
 
 export function filterSelectableProjects(projects: Project[], session: SessionPayload): Project[] {

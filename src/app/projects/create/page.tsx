@@ -4,8 +4,10 @@ import {
   getAllClients,
   getAllProjects,
   getAllProjectScopes,
+  getAllConsultants,
   isBillableColumnSupported,
   isVisibilityColumnSupported,
+  isConsultantAssignmentColumnSupported,
   peekNextEcoMatrixNumber,
 } from "@/lib/data";
 import PageTransition from "@/components/PageTransition";
@@ -41,11 +43,14 @@ export default async function CreateProjectPage() {
   // the billable column and the number-preview function exist — these two
   // helpers never throw, so a partial/not-yet-run patch_11 just keeps the
   // page on the existing (patch_9-only) create form, same as today.
-  const [billableSupported, nextNumberPreview, visibilitySupported] = await Promise.all([
-    isBillableColumnSupported(),
-    peekNextEcoMatrixNumber(),
-    isVisibilityColumnSupported(),
-  ]);
+  const [billableSupported, nextNumberPreview, visibilitySupported, consultantAssignmentSupported] =
+    await Promise.all([
+      isBillableColumnSupported(),
+      peekNextEcoMatrixNumber(),
+      isVisibilityColumnSupported(),
+      isConsultantAssignmentColumnSupported(),
+    ]);
+  const consultants = consultantAssignmentSupported ? await getAllConsultants() : [];
   const fullV3 = clients.length > 0 && billableSupported && !!nextNumberPreview;
 
   // Abeer, 2026-11-27: "show below the drop-down where it will show the
@@ -71,6 +76,8 @@ export default async function CreateProjectPage() {
         nextNumberPreview={nextNumberPreview}
         visibilitySupported={visibilitySupported}
         existingProjects={existingProjects}
+        consultantAssignmentSupported={consultantAssignmentSupported}
+        consultants={consultants}
       />
     </PageTransition>
   );

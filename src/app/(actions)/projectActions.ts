@@ -69,6 +69,10 @@ export interface NewProjectInput {
   // empty/absent value here always means "everyone", matching the
   // column's own NULL default.
   visible_user_types?: string[];
+  // 2026-12-07 (supabase_patch_41) — which specific consultants may see
+  // this project, when visible_user_types includes "consultant". Only
+  // sent once that column exists; undefined means "don't touch".
+  visible_consultant_ids?: string[];
 }
 
 /**
@@ -197,6 +201,9 @@ export async function createProjectsBulkAction(
         ...(p.visible_user_types !== undefined
           ? { visible_user_types: p.visible_user_types.length > 0 ? p.visible_user_types : null }
           : {}),
+        ...(p.visible_consultant_ids !== undefined
+          ? { visible_consultant_ids: p.visible_consultant_ids.length > 0 ? p.visible_consultant_ids : null }
+          : {}),
       })
       .select("id")
       .single();
@@ -261,6 +268,8 @@ export async function updateProjectAction(projectId: string, formData: FormData)
   const billableSubmitted = formData.has("billable_submitted");
   const visibilitySubmitted = formData.has("visibility_submitted");
   const visibleUserTypesRaw = formData.getAll("visible_user_types").map(String).filter(Boolean);
+  const consultantAssignmentSubmitted = formData.has("consultant_assignment_submitted");
+  const visibleConsultantIdsRaw = formData.getAll("visible_consultant_ids").map(String).filter(Boolean);
 
   const { error } = await supabaseAdmin
     .from("projects")
@@ -281,6 +290,9 @@ export async function updateProjectAction(projectId: string, formData: FormData)
       // matching createProjectsBulkAction's own convention exactly.
       ...(visibilitySubmitted
         ? { visible_user_types: visibleUserTypesRaw.length > 0 ? visibleUserTypesRaw : null }
+        : {}),
+      ...(consultantAssignmentSubmitted
+        ? { visible_consultant_ids: visibleConsultantIdsRaw.length > 0 ? visibleConsultantIdsRaw : null }
         : {}),
     })
     .eq("id", projectId);

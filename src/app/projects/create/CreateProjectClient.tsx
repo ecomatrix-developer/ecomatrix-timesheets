@@ -20,7 +20,7 @@ import {
 import { toast } from "@/lib/toast";
 import Select from "@/components/Select";
 import BackLink from "@/components/BackLink";
-import type { Client, Project, ProjectScope } from "@/lib/types";
+import type { Client, Project, ProjectScope, PublicUser } from "@/lib/types";
 
 // Abeer, 2026-11-27: "if we change the project number... it should show
 // below the drop-down where it will show the previous project so that
@@ -92,6 +92,9 @@ interface RowState extends NewProjectInput {
   // Abeer hit (re-using "26-001" every time).
   ecoNumberEdited: boolean;
   visibleTypes: string[];
+  // 2026-12-07: which specific consultants are assigned, only relevant
+  // once "Consultant" is checked in visibleTypes above.
+  consultantIds: string[];
 }
 
 let nextId = 0;
@@ -127,6 +130,7 @@ function blankRow(v3: boolean): RowState {
     // checked, forcing a deliberate choice every time instead of silently
     // inheriting "visible to everyone."
     visibleTypes: [],
+    consultantIds: [],
   };
 }
 
@@ -154,6 +158,8 @@ export default function CreateProjectClient({
   nextNumberPreview = null,
   visibilitySupported = false,
   existingProjects = [],
+  consultantAssignmentSupported = false,
+  consultants = [],
 }: {
   clients: Client[];
   scopes: ProjectScope[];
@@ -164,6 +170,8 @@ export default function CreateProjectClient({
   // Project Number / Client's Project Number / Project Name — see
   // findMatches/DuplicateHint above.
   existingProjects?: Project[];
+  consultantAssignmentSupported?: boolean;
+  consultants?: PublicUser[];
 }) {
   const router = useRouter();
   const v3 = clients.length > 0;
@@ -284,6 +292,18 @@ export default function CreateProjectClient({
     );
   }
 
+  function toggleConsultant(id: number, consultantId: string) {
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r._id !== id) return r;
+        const next = r.consultantIds.includes(consultantId)
+          ? r.consultantIds.filter((c) => c !== consultantId)
+          : [...r.consultantIds, consultantId];
+        return { ...r, consultantIds: next };
+      })
+    );
+  }
+
   // v3.0 (supabase_patch_12) — shared between the fullV3 and legacy/v3
   // branches below, since visibility is independent of which numbering
   // tier the project otherwise uses.
@@ -292,31 +312,66 @@ export default function CreateProjectClient({
     const everyone = row.visibleTypes.length === ALL_USER_TYPES.length;
     const empty = row.visibleTypes.length === 0;
     return (
-      <div>
-        <label className="text-sm text-muted mb-1 block">
-          Visible To *{" "}
-          {everyone && <span className="font-normal text-muted">(everyone)</span>}
-          {empty && <span className="font-normal text-danger">(select at least one)</span>}
-        </label>
-        <div className="flex flex-wrap gap-2">
-          {USER_TYPE_OPTIONS.map((o) => {
-            const checked = row.visibleTypes.includes(o.value);
-            return (
-              <button
-                key={o.value}
-                type="button"
-                onClick={() => toggleVisibleType(row._id, o.value)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                  checked
-                    ? "bg-accent text-white border-accent"
-                    : "glass-inset text-muted border-[color:var(--glass-border)] hover:border-accent/40"
-                }`}
-              >
-                {o.label}
-              </button>
-            );
-          })}
+      <div className="flex flex-col gap-3">
+        <div>
+          <label className="text-sm text-muted mb-1 block">
+            Visible To *{" "}
+            {everyone && <span className="font-normal text-muted">(everyone)</span>}
+            {empty && <span className="font-normal text-danger">(select at least one)</span>}
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {USER_TYPE_OPTIONS.map((o) => {
+              const checked = row.visibleTypes.includes(o.value);
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => toggleVisibleType(row._id, o.value)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                    checked
+                      ? "bg-accent text-white border-accent"
+                      : "glass-inset text-muted border-[color:var(--glass-border)] hover:border-accent/40"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
+        {/* 2026-12-07: "select a consultant from a dropdown ... it should
+            show only in those consultant logins that project" — only
+            relevant once "Consultant" is checked above. */}
+        {consultantAssignmentSupported && row.visibleTypes.includes("consultant") && (
+          <div>
+            <label className="text-sm text-muted mb-1 block">
+              Assigned Consultants{" "}
+              {row.consultantIds.length === 0 && (
+                <span className="font-normal text-danger">(no consultant can see this yet)</span>
+              )}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {consultants.length === 0 && <span className="text-xs text-muted">No consultants found.</span>}
+              {consultants.map((c) => {
+                const checked = row.consultantIds.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => toggleConsultant(row._id, c.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                      checked
+                        ? "bg-accent text-white border-accent"
+                        : "glass-inset text-muted border-[color:var(--glass-border)] hover:border-accent/40"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -373,6 +428,10 @@ export default function CreateProjectClient({
               ? []
               : row.visibleTypes
             : undefined;
+          const visibleConsultantIds =
+            consultantAssignmentSupported && row.visibleTypes.includes("consultant")
+              ? row.consultantIds
+              : undefined;
 
           if (!fullV3) {
             return {
@@ -386,6 +445,7 @@ export default function CreateProjectClient({
               status: row.status,
               scope_ids: row.scope_ids,
               visible_user_types: visibleUserTypes,
+              visible_consultant_ids: visibleConsultantIds,
             };
           }
 
@@ -412,6 +472,7 @@ export default function CreateProjectClient({
             billable: row.billable,
             scope_ids: scopeIds,
             visible_user_types: visibleUserTypes,
+            visible_consultant_ids: visibleConsultantIds,
           };
         })
       );

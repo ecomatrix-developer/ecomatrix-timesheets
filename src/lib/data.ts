@@ -145,6 +145,13 @@ export async function getInsightsEligibleEmployees(): Promise<PublicUser[]> {
   );
 }
 
+// 2026-12-07: "select a consultant from a dropdown" while assigning a
+// project — the Create/Edit Project forms' consultant picker.
+export async function getAllConsultants(): Promise<PublicUser[]> {
+  const users = await getAllUsersWithRoles();
+  return users.filter((u) => u.user_type === "consultant" && u.employment_status !== "terminated");
+}
+
 // Same super_admin/admin resolution isSuperAdminOnly()/isAdminOrAbove() use
 // for a session, applied to a plain user row instead — access_level is
 // NULL for anyone not yet migrated onto the v3 role model, in which case
@@ -927,6 +934,18 @@ export const isVisibilityColumnSupported = unstable_cache(isVisibilityColumnSupp
   revalidate: 3600,
   tags: ["reference-data"],
 });
+
+// 2026-12-07: same swallow-the-error/long-cache pattern — per-consultant
+// project assignment (projects.visible_consultant_ids, supabase_patch_41).
+const isConsultantAssignmentColumnSupportedUncached = async (): Promise<boolean> => {
+  const { error } = await supabaseAdmin.from("projects").select("visible_consultant_ids").limit(1);
+  return !error;
+};
+export const isConsultantAssignmentColumnSupported = unstable_cache(
+  isConsultantAssignmentColumnSupportedUncached,
+  ["consultant-assignment-column-supported"],
+  { revalidate: 3600, tags: ["reference-data"] }
+);
 
 const getAllBillingGroupsUncached = async (): Promise<BillingGroup[]> => {
   const { data, error } = await supabaseAdmin.from("billing_groups").select("*").order("name");

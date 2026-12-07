@@ -4,8 +4,10 @@ import {
   getProjectById,
   getAllClients,
   getAllProjectScopes,
+  getAllConsultants,
   isBillableColumnSupported,
   isVisibilityColumnSupported,
+  isConsultantAssignmentColumnSupported,
 } from "@/lib/data";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import PageTransition from "@/components/PageTransition";
@@ -52,10 +54,12 @@ export default async function EditProjectPage({
     if (code !== "PGRST205") throw err;
   }
 
-  const [billableSupported, visibilitySupported] = await Promise.all([
+  const [billableSupported, visibilitySupported, consultantAssignmentSupported] = await Promise.all([
     isBillableColumnSupported(),
     isVisibilityColumnSupported(),
+    isConsultantAssignmentColumnSupported(),
   ]);
+  const consultants = consultantAssignmentSupported ? await getAllConsultants() : [];
 
   const boundAction = updateProjectAction.bind(null, id);
 
@@ -69,6 +73,8 @@ export default async function EditProjectPage({
         selectedScopeIds={selectedScopeIds}
         billableSupported={billableSupported}
         visibilitySupported={visibilitySupported}
+        consultantAssignmentSupported={consultantAssignmentSupported}
+        consultants={consultants}
       />
     </PageTransition>
   );

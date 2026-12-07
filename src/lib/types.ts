@@ -229,6 +229,13 @@ export interface Project {
   // until an admin explicitly narrows a project down. See
   // lib/projectVisibility.ts for the one place that reads this.
   visible_user_types?: string[] | null;
+  // 2026-12-07: "not all projects are by default assigned to all
+  // consultants ... select a consultant from a dropdown" — only used when
+  // visible_user_types includes "consultant"; a consultant only sees this
+  // project if their user id is in this list (NULL/empty means no
+  // consultant sees it, unlike visible_user_types' "everyone" default).
+  // See lib/projectVisibility.ts.
+  visible_consultant_ids?: string[] | null;
   created_at: string;
   updated_at: string;
 }

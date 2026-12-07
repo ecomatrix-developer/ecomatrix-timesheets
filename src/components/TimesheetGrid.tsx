@@ -215,6 +215,17 @@ export default function TimesheetGrid({
   const [pendingCell, setPendingCell] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<string | null>(null);
   const debounceTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // 2026-12-07: "when i submit shows me error but i simply submit that day"
+  // — a cell's 600ms debounced save could still be in flight when Submit
+  // is clicked right after typing; it would then land AFTER submitDayAction
+  // already locked the day, get rejected as "locked and cannot be edited",
+  // and pop an error toast right alongside the submit success toast. Keeps
+  // the latest not-yet-saved args per cell so handleSubmitDay can flush
+  // them for real (awaited) before submitting, instead of letting the
+  // debounce fire on its own after the lock exists.
+  const pendingCellArgs = useRef<
+    Record<string, { target: CellTarget; date: string; hours: number; comment: string }>
+  >({});
   const [addingProject, setAddingProject] = useState(false);
   const [categoryRowsExpanded, setCategoryRowsExpanded] = useState(false);
   const [commentTarget, setCommentTarget] = useState<{
@@ -542,10 +553,13 @@ export default function TimesheetGrid({
       }));
 
       const debounceKey = `${rowKey}|${date}`;
+      pendingCellArgs.current[debounceKey] = { target, date, hours, comment };
       if (debounceTimers.current[debounceKey]) {
         clearTimeout(debounceTimers.current[debounceKey]);
       }
       debounceTimers.current[debounceKey] = setTimeout(async () => {
+        delete debounceTimers.current[debounceKey];
+        delete pendingCellArgs.current[debounceKey];
         setPendingCell(debounceKey);
         const result = await updateTimesheetCellAction(target, date, hours, comment);
         setPendingCell(null);
@@ -556,6 +570,29 @@ export default function TimesheetGrid({
     },
     []
   );
+
+  // Awaits every still-pending debounced cell save for this date so Submit
+  // never races ahead of a save already queued up — the save genuinely
+  // lands before the day gets locked, instead of landing after and being
+  // rejected with a stray "locked" error toast.
+  async function flushPendingCellSaves(date: string) {
+    const suffix = `|${date}`;
+    const keys = Object.keys(pendingCellArgs.current).filter((k) => k.endsWith(suffix));
+    if (keys.length === 0) return;
+    await Promise.all(
+      keys.map(async (key) => {
+        clearTimeout(debounceTimers.current[key]);
+        delete debounceTimers.current[key];
+        const args = pendingCellArgs.current[key];
+        delete pendingCellArgs.current[key];
+        if (!args) return;
+        const result = await updateTimesheetCellAction(args.target, args.date, args.hours, args.comment);
+        if (!result.success) {
+          toast.error(result.error ?? "Failed to save cell.");
+        }
+      })
+    );
+  }
 
   /**
    * Validates a raw hours input exactly like v1's updateTimesheet() before
@@ -719,6 +756,7 @@ export default function TimesheetGrid({
 
   async function handleSubmitDay(date: string) {
     setSubmitting(date);
+    await flushPendingCellSaves(date);
     const result = await submitDayAction(date);
     setSubmitting(null);
     if (result.success) {

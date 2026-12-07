@@ -11,7 +11,7 @@ import {
   legacyTypeForCategories,
   type Category,
 } from "@/lib/projectCategories";
-import type { Project, Client, ProjectScope } from "@/lib/types";
+import type { Project, Client, ProjectScope, PublicUser } from "@/lib/types";
 import Select from "@/components/Select";
 import BackLink from "@/components/BackLink";
 import { toast } from "@/lib/toast";
@@ -24,6 +24,8 @@ export default function ProjectForm({
   selectedScopeIds = [],
   billableSupported = false,
   visibilitySupported = false,
+  consultantAssignmentSupported = false,
+  consultants = [],
 }: {
   project?: Project;
   action: (formData: FormData) => void;
@@ -32,6 +34,8 @@ export default function ProjectForm({
   selectedScopeIds?: string[];
   billableSupported?: boolean;
   visibilitySupported?: boolean;
+  consultantAssignmentSupported?: boolean;
+  consultants?: PublicUser[];
 }) {
   const v3 = clients.length > 0;
   const hasScopesCatalog = scopes.length > 0;
@@ -86,6 +90,19 @@ export default function ProjectForm({
       if (has && prev.length === 1) return prev; // always keep at least one
       return has ? prev.filter((t) => t !== type) : [...prev, type];
     });
+  }
+
+  // 2026-12-07: "select a consultant from a dropdown ... it should show
+  // only in those consultant logins that project" — which specific
+  // consultants are assigned, only relevant once "Consultant" is checked
+  // above.
+  const [visibleConsultantIds, setVisibleConsultantIds] = useState<string[]>(
+    project?.visible_consultant_ids ?? []
+  );
+  function toggleConsultant(id: string) {
+    setVisibleConsultantIds((prev) =>
+      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
+    );
   }
 
   // v3.0 projects already carry a system-generated number; legacy
@@ -323,6 +340,41 @@ export default function ProjectForm({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {visibilitySupported && consultantAssignmentSupported && visibleTypes.includes("consultant") && (
+        <div>
+          <label className="text-sm text-muted mb-1 block">
+            Assigned Consultants{" "}
+            {visibleConsultantIds.length === 0 && (
+              <span className="font-normal text-danger">(no consultant can see this yet)</span>
+            )}
+          </label>
+          <input type="hidden" name="consultant_assignment_submitted" value="1" />
+          <div className="flex flex-wrap gap-2">
+            {consultants.length === 0 && <span className="text-xs text-muted">No consultants found.</span>}
+            {consultants.map((c) => {
+              const checked = visibleConsultantIds.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleConsultant(c.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                    checked
+                      ? "bg-accent text-white border-accent"
+                      : "glass-inset text-muted border-[color:var(--glass-border)] hover:border-accent/40"
+                  }`}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
+          {visibleConsultantIds.map((id) => (
+            <input key={id} type="hidden" name="visible_consultant_ids" value={id} />
+          ))}
         </div>
       )}
 

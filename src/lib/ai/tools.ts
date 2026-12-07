@@ -47,11 +47,11 @@ export const AI_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_employee_hours_summary",
     description:
-      "Total hours logged by one employee over a date range, split by project and by leave category (PTO, Annual/Earned Leave, Sick Leave, etc). Dates default to all-time if omitted.",
+      "Total hours logged by one person over a date range, split by project and by leave category (PTO, Annual/Earned Leave, Sick Leave, etc). Works for ANY account — employee, intern, consultant, accountant, admin, or super admin, not just plain 'employee' accounts. Dates default to all-time if omitted.",
     input_schema: {
       type: "object",
       properties: {
-        employee: { type: "string", description: "Employee name or username (fuzzy match)." },
+        employee: { type: "string", description: "Person's name or username (fuzzy match) — any account type." },
         date_from: { type: "string", description: "YYYY-MM-DD" },
         date_to: { type: "string", description: "YYYY-MM-DD" },
       },
@@ -75,7 +75,7 @@ export const AI_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_leave_summary",
     description:
-      "Leave/category hours (Statutory holiday, Annual/Earned Leave, Special Vacation, Sick Leave, Training / Research, Overhead, PTO, PTO BANKING, Special Vacation Banking) for one employee, or org-wide if employee is omitted.",
+      "Leave/category hours (Statutory holiday, Annual/Earned Leave, Special Vacation, Sick Leave, Training / Research, Overhead, PTO, PTO BANKING, Special Vacation Banking) for one person (any account type — employee, intern, consultant, accountant, admin, or super admin), or org-wide if employee is omitted.",
     input_schema: {
       type: "object",
       properties: {
@@ -88,7 +88,7 @@ export const AI_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_submission_status",
     description:
-      "For one employee and date range, which weekdays have a submitted (locked) timesheet and which weekdays are still missing one. Weekends are never required.",
+      "For one person (any account type — employee, intern, consultant, accountant, admin, or super admin) and date range, which weekdays have a submitted (locked) timesheet and which weekdays are still missing one. Weekends are never required.",
     input_schema: {
       type: "object",
       properties: {

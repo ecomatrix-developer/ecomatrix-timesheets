@@ -82,33 +82,6 @@ async function fetchEntries(filters: EntryFilters): Promise<RawEntry[]> {
 
 type Resolved<T> = { ok: true; value: T } | { ok: false; message: string };
 
-/**
- * The admin types free-text names into the chat, not IDs, so every tool
- * that targets one employee/project resolves it by fuzzy name match first
- * — exact match wins outright; otherwise a unique substring match is
- * accepted; multiple or zero matches come back as a plain-language error
- * for Claude to relay (never guessed).
- */
-async function resolveEmployee(query: string): Promise<Resolved<PublicUser>> {
-  const users = await getAllUsers();
-  const employees = users.filter((u) => u.role === "employee");
-  const q = normalize(query);
-  const exact = employees.filter((e) => normalize(e.name) === q || normalize(e.username) === q);
-  if (exact.length === 1) return { ok: true, value: exact[0] };
-  const partial = employees.filter((e) => normalize(e.name).includes(q) || normalize(e.username).includes(q));
-  if (partial.length === 1) return { ok: true, value: partial[0] };
-  if (partial.length > 1) {
-    return {
-      ok: false,
-      message: `Multiple employees match "${query}": ${partial.map((e) => e.name).join(", ")}. Please be more specific.`,
-    };
-  }
-  return {
-    ok: false,
-    message: `No employee found matching "${query}". Known employees: ${employees.map((e) => e.name).join(", ")}.`,
-  };
-}
-
 async function resolveProject(query: string): Promise<Resolved<Project>> {
   const projects = await getAllProjects();
   const q = normalize(query);
@@ -141,13 +114,17 @@ export async function listEmployees() {
 }
 
 /**
- * Abeer, 2026-11-30: "user query can be anything" — resolveEmployee above
- * only searches role === "employee" (every non-admin account, regardless
- * of user_type), so an Admin/Super Admin asking "what's Priya's access
- * level" or "list all accountants" had no tool that could ever answer —
- * the only user-lookup tool deliberately excluded admins and never
- * surfaced access_level/user_type/job_title at all. This searches
- * EVERY account.
+ * Abeer, 2026-11-30: "user query can be anything", and 2026-12-07: "super
+ * admins can ask queries on any employee whether consultant, emp, admin,
+ * accountant everything anything" — the sole person-resolver for every
+ * per-person tool (hours, leave, submission status, user info). Used to
+ * be two separate resolvers, one of which (the old resolveEmployee)
+ * filtered to role === "employee" only, so an Admin/Super Admin account
+ * (or anyone else outside that one legacy role, e.g. a consultant with
+ * admin access) could never be found by get_employee_hours_summary/
+ * get_leave_summary/get_submission_status — "not found" even though the
+ * account plainly exists. This searches EVERY account, no role/access
+ * filter at all.
  */
 async function resolveAnyUser(query: string): Promise<Resolved<PublicUser>> {
   const users = await getAllUsersWithRoles();
@@ -248,29 +225,34 @@ export interface EmployeeHoursArgs {
 }
 
 export async function getEmployeeHoursSummary(args: EmployeeHoursArgs) {
-  const resolved = await resolveEmployee(args.employee);
+  const resolved = await resolveAnyUser(args.employee);
   if (!resolved.ok) return { error: resolved.message };
   const dateFrom = args.date_from ?? "2000-01-01";
-  const dateTo = args.date_to ?? new Date().toISOString().slice(0, 10);
+  // 2026-12-07: "make sure the results are same [as Insights]" — this
+  // tool's own description already promised "defaults to all-time," but
+  // capping date_to at today silently dropped any entry dated after
+  // today (test data, a future-dated correction, etc.), which Insights'
+  // own "All time" filter (built from the real min/max entry_date, no
+  // today cap) does NOT drop — that mismatch alone was worth 15+ hours
+  // for one employee. "2100-01-01" is a plain sentinel, same style as
+  // dateFrom's "2000-01-01" below, not a real cutoff.
+  const dateTo = args.date_to ?? "2100-01-01";
   const [entries, projects, submittedDays] = await Promise.all([
     fetchEntries({ employeeId: resolved.value.id, dateFrom, dateTo }),
     getAllProjects(),
-    // Abeer, 2026-11-30: "real answers from the database and frontend
-    // values should match" — the Reports page only ever shows a
-    // SUBMITTED (locked) day's hours, never an unsubmitted draft. Without
-    // this, a plain "total hours" answer here could be higher than what
-    // Reports shows for the same employee/range, which would look like
-    // the assistant got it wrong rather than correctly including drafts.
     supabaseAdmin
       .from("submitted_days")
-      .select("entry_date, total_hours")
+      .select("entry_date")
       .eq("employee_id", resolved.value.id)
       .gte("entry_date", dateFrom)
       .lte("entry_date", dateTo),
   ]);
+  if (submittedDays.error) throw submittedDays.error;
+  const submittedDates = new Set((submittedDays.data ?? []).map((d) => d.entry_date as string));
   const projectById = new Map(projects.map((p) => [p.id, p]));
 
   let totalHours = 0;
+  let submittedHours = 0;
   let billable = 0;
   let nonBillable = 0;
   const byProject = new Map<string, number>();
@@ -278,6 +260,19 @@ export async function getEmployeeHoursSummary(args: EmployeeHoursArgs) {
   for (const e of entries) {
     const hours = Number(e.hours ?? 0);
     totalHours += hours;
+    const isSubmitted = submittedDates.has(e.entry_date);
+    if (isSubmitted) submittedHours += hours;
+    // Abeer, 2026-12-07: "real answers from the database and frontend
+    // values should match" — every breakdown below (billable split,
+    // per-project, per-category) only counts a SUBMITTED day's entries,
+    // same rule Reports/Insights both already apply, and recomputed
+    // straight from timesheet_entries (not the submitted_days.total_hours
+    // snapshot, which deliberately excludes Special Vacation Banking for
+    // its own day-total/overtime purposes — a different, narrower
+    // definition that doesn't belong in a general hours summary). An
+    // unsubmitted draft still counts toward total_hours/draft_hours
+    // above, but never into these breakdowns.
+    if (!isSubmitted) continue;
     if (e.project_id) {
       billable += hours;
       const name = projectById.get(e.project_id)?.name ?? "Unknown project";
@@ -287,8 +282,6 @@ export async function getEmployeeHoursSummary(args: EmployeeHoursArgs) {
       if (e.category) byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + hours);
     }
   }
-  if (submittedDays.error) throw submittedDays.error;
-  const submittedHours = (submittedDays.data ?? []).reduce((sum, d) => sum + Number(d.total_hours ?? 0), 0);
 
   return {
     employee: resolved.value.name,
@@ -319,7 +312,7 @@ export async function getProjectSummary(args: ProjectSummaryArgs) {
   const resolved = await resolveProject(args.project);
   if (!resolved.ok) return { error: resolved.message };
   const dateFrom = args.date_from ?? "2000-01-01";
-  const dateTo = args.date_to ?? new Date().toISOString().slice(0, 10);
+  const dateTo = args.date_to ?? "2100-01-01";
   const [entries, users] = await Promise.all([
     fetchEntries({ projectId: resolved.value.id, dateFrom, dateTo }),
     getAllUsers(),
@@ -357,11 +350,11 @@ export interface LeaveSummaryArgs {
 
 export async function getLeaveSummary(args: LeaveSummaryArgs) {
   const dateFrom = args.date_from ?? "2000-01-01";
-  const dateTo = args.date_to ?? new Date().toISOString().slice(0, 10);
+  const dateTo = args.date_to ?? "2100-01-01";
   let employeeId: string | undefined;
   let employeeName = "All employees";
   if (args.employee) {
-    const resolved = await resolveEmployee(args.employee);
+    const resolved = await resolveAnyUser(args.employee);
     if (!resolved.ok) return { error: resolved.message };
     employeeId = resolved.value.id;
     employeeName = resolved.value.name;
@@ -390,7 +383,7 @@ export interface SubmissionStatusArgs {
 }
 
 export async function getSubmissionStatus(args: SubmissionStatusArgs) {
-  const resolved = await resolveEmployee(args.employee);
+  const resolved = await resolveAnyUser(args.employee);
   if (!resolved.ok) return { error: resolved.message };
   const { data, error } = await supabaseAdmin
     .from("submitted_days")
@@ -430,7 +423,7 @@ export interface OrgOverviewArgs {
 
 export async function getOrgOverview(args: OrgOverviewArgs) {
   const dateFrom = args.date_from ?? "2000-01-01";
-  const dateTo = args.date_to ?? new Date().toISOString().slice(0, 10);
+  const dateTo = args.date_to ?? "2100-01-01";
   const [entries, projects, users] = await Promise.all([
     fetchEntries({ dateFrom, dateTo }),
     getAllProjects(),

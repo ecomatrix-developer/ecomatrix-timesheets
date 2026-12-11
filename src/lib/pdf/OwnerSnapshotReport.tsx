@@ -163,9 +163,12 @@ function EmployeeGridBlock({ grid }: { grid: EmployeeWeeklyGrid }) {
 
 export function OwnerSnapshotReportDoc({ data }: { data: OwnerReportData }) {
   const totalEmployees = data.compliantEmployees.length + data.pendingSubmissions.length;
+  // timeZone pinned to IST — this PDF is generated server-side, so without
+  // it the timestamp reflects the host's own clock (UTC), not India time.
   const generatedAt = new Date().toLocaleString("en-US", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: "Asia/Kolkata",
   });
 
   const employeesWithHours = data.employeeGrids.filter((g) => g.rows.length > 0);

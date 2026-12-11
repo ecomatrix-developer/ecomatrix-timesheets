@@ -197,8 +197,16 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
+// timeZone pinned to IST — without it this falls back to whatever
+// timezone the rendering device's own clock is set to, which doesn't
+// always match where the company actually is (and differs from the
+// server's clock during the brief pre-hydration render too).
 function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(iso).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  });
 }
 
 // Abeer, 2026-11-27: "on calender its not showing proper half day and

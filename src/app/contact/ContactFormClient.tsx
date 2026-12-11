@@ -13,7 +13,11 @@ const initialState: ContactFormState = {};
 // Fixed "en-US" locale, not the runtime's default — avoids a hydration
 // mismatch between the server's and browser's default locale.
 function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(iso).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  });
 }
 
 function SubmitButton() {

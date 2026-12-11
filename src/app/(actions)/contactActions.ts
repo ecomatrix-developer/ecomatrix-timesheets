@@ -57,7 +57,14 @@ export async function submitContactFormAction(
     senderUsername: session.username,
     subject,
     message,
-    submittedAt: new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }),
+    // timeZone pinned to IST — without it this renders in the server's own
+    // clock (UTC on hosting), showing a time ~5:30h behind what actually
+    // happened.
+    submittedAt: new Date().toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Kolkata",
+    }),
   });
   // Awaited (not fire-and-forget): on Vercel, a serverless function can be
   // frozen the instant it returns, so an un-awaited send can simply never

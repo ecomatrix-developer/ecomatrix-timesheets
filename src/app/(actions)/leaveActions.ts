@@ -554,7 +554,14 @@ export async function createLeaveRequestAction(
   // same "awaited, not fire-and-forget" reasoning as contactActions.ts (a
   // Vercel function can freeze right after returning, before an
   // un-awaited send has actually gone out).
-  const submittedAt = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+  // timeZone pinned to IST — without it this renders in the server's own
+  // clock (UTC on hosting), showing a time ~5:30h behind what actually
+  // happened.
+  const submittedAt = new Date().toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  });
   for (const seg of segments) {
     const { subject, html, text } = buildLeaveRequestEmail({
       employeeName: session.name,

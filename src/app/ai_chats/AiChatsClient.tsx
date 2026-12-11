@@ -33,7 +33,11 @@ export interface AiChatConversation {
 // mismatch between the server's and browser's default locale (same
 // convention as every other report/timestamp in the app).
 function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(iso).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  });
 }
 
 // The one-line preview shouldn't show raw markdown syntax (**bold**,

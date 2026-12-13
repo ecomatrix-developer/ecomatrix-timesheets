@@ -1,13 +1,20 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import dynamic from "next/dynamic";
 import "./globals.css";
 import "react-day-picker/style.css";
 import { getSession } from "@/lib/session";
-import Sidebar from "@/components/Sidebar";
 import ToastProvider from "@/components/ToastProvider";
-import AIAssistantWidget from "@/components/AIAssistantWidget";
 import BackgroundGlow from "@/components/BackgroundGlow";
 import NumberInputWheelGuard from "@/components/NumberInputWheelGuard";
+
+// Lazy-loaded: both only ever render when a session exists, but a static
+// import here would still bundle them (and AIAssistantWidget's react-markdown
+// dependency) into the shared chunk every route loads — including /login,
+// where neither renders. dynamic() code-splits them into their own chunk,
+// fetched only on pages that actually mount them.
+const Sidebar = dynamic(() => import("@/components/Sidebar"));
+const AIAssistantWidget = dynamic(() => import("@/components/AIAssistantWidget"));
 
 const inter = Inter({
   subsets: ["latin"],

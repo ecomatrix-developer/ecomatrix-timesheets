@@ -1,7 +1,11 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import LoginForm from "./LoginForm";
-import LoginIllustration from "@/components/LoginIllustration";
+// Purely decorative (hidden on mobile) but statically pulls in lottie-react's
+// full animation engine — one of the largest JS chunks Lighthouse flagged on
+// this page. Lazy-loaded via a client wrapper so it stays off the critical
+// path; the form itself is interactive well before this finishes loading.
+import LoginIllustration from "@/components/LoginIllustrationLazy";
 
 export default async function LoginPage({
   searchParams,

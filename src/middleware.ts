@@ -47,8 +47,11 @@ export async function middleware(request: NextRequest) {
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
 
+  // "/" always redirects (to /login or /dashboard) — deciding that here
+  // instead of letting src/app/page.tsx render and redirect() saves a full
+  // extra server round trip (Lighthouse flagged this as ~860ms of wasted
+  // time on the login flow).
   if (!token) {
-    if (pathname === "/") return NextResponse.next();
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
@@ -64,7 +67,10 @@ export async function middleware(request: NextRequest) {
       .setExpirationTime(`${SESSION_DURATION_SECONDS}s`)
       .sign(getSecretKey());
 
-    const response = NextResponse.next();
+    const response =
+      pathname === "/"
+        ? NextResponse.redirect(new URL("/dashboard", request.url))
+        : NextResponse.next();
     response.cookies.set(SESSION_COOKIE, freshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

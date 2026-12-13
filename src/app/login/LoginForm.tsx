@@ -147,7 +147,12 @@ export default function LoginForm({ timeoutNotice }: { timeoutNotice?: boolean }
           <button
             type="button"
             onClick={() => setForgotOpen(true)}
-            className="text-xs text-accent hover:underline"
+            // Darker than text-accent on purpose: at this 12px size,
+            // text-accent (#2f6bff) only hits a 4.38:1 contrast ratio
+            // against the card background, just under WCAG's 4.5:1
+            // minimum. This blue clears it without touching the global
+            // accent color used everywhere else.
+            className="text-xs text-[#1d4ed8] hover:underline"
           >
             Forgot Password?
           </button>

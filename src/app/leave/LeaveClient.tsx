@@ -776,8 +776,33 @@ export default function LeaveClient({
   // AFTER submit (createLeaveRequestAction's buildSegments). Catch it live
   // instead, from the same day-by-day picker, before the request ever
   // reaches the server.
-  const annualRemaining = mySummary ? Math.max(mySummary.annual_total - mySummary.annual_used, 0) : 0;
-  const sickRemaining = mySummary ? Math.max(mySummary.sick_total - mySummary.sick_used, 0) : 0;
+  // Abeer, 2026-12-15: "i am asking for next period and its calculating
+  // for this period" — mySummary is always the CURRENT (covering today)
+  // period, but a request can be dated into a different assigned period
+  // (e.g. next year's allotment). Resolve the period that actually covers
+  // the picked start date from myPeriods, recompute used-so-far from
+  // myRequests against THAT period's range, and only fall back to
+  // mySummary when no assigned period covers the picked date at all.
+  const selectedPeriod = startDate
+    ? myPeriods.find((p) => p.period_start <= startDate && startDate <= p.period_end)
+    : undefined;
+  let annualRemaining = 0;
+  let sickRemaining = 0;
+  if (selectedPeriod) {
+    let annualUsedInPeriod = 0;
+    let sickUsedInPeriod = 0;
+    for (const r of myRequests) {
+      if (r.status !== "approved") continue;
+      if (r.start_date < selectedPeriod.period_start || r.start_date > selectedPeriod.period_end) continue;
+      if (r.leave_type === "annual") annualUsedInPeriod += r.days_count;
+      else if (r.leave_type === "sick") sickUsedInPeriod += r.days_count;
+    }
+    annualRemaining = Math.max(selectedPeriod.annual_total - annualUsedInPeriod, 0);
+    sickRemaining = Math.max(selectedPeriod.sick_total - sickUsedInPeriod, 0);
+  } else if (mySummary) {
+    annualRemaining = Math.max(mySummary.annual_total - mySummary.annual_used, 0);
+    sickRemaining = Math.max(mySummary.sick_total - mySummary.sick_used, 0);
+  }
   const annualRequested = typeSummary.annual ?? 0;
   const sickRequested = typeSummary.sick ?? 0;
   const annualOverflow = Math.max(annualRequested - annualRemaining, 0);

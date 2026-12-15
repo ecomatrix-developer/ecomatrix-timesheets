@@ -700,8 +700,8 @@ interface LeaveBalancePeriod {
 // period_start/period_end below are still the plain calendar year, purely
 // for the page's own period LABEL and as the window "used" is summed
 // over, not as a fallback allowance.
-function defaultLeaveBalancePeriod(): LeaveBalancePeriod {
-  const { start, end, label } = calendarYearForDate();
+function defaultLeaveBalancePeriod(onDateIso?: string): LeaveBalancePeriod {
+  const { start, end, label } = calendarYearForDate(onDateIso ? new Date(`${onDateIso}T00:00:00Z`) : undefined);
   return {
     financial_year: label,
     period_start: start,
@@ -720,8 +720,8 @@ function defaultLeaveBalancePeriod(): LeaveBalancePeriod {
 // of leave. Deliberately NOT cached — it's read right after an approve/
 // reject decision or a new balance assignment, and a stale "remaining"
 // count on the employee's own page would be a confusing result to show.
-export async function getLeaveSummaryForEmployee(employeeId: string): Promise<LeaveSummary> {
-  const assigned = await getLeaveBalanceForEmployee(employeeId);
+export async function getLeaveSummaryForEmployee(employeeId: string, onDateIso?: string): Promise<LeaveSummary> {
+  const assigned = await getLeaveBalanceForEmployee(employeeId, onDateIso);
   const base: LeaveBalancePeriod = assigned
     ? {
         financial_year: assigned.financial_year,
@@ -731,7 +731,7 @@ export async function getLeaveSummaryForEmployee(employeeId: string): Promise<Le
         annual_total: assigned.annual_total,
         sick_total: assigned.sick_total,
       }
-    : defaultLeaveBalancePeriod();
+    : defaultLeaveBalancePeriod(onDateIso);
 
   const { data, error } = await supabaseAdmin
     .from("leave_requests")

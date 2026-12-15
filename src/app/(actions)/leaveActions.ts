@@ -479,7 +479,13 @@ export async function createLeaveRequestAction(
   // of going it to negative make it start increase the counter of unpaid
   // leaves automatically" — remaining balance as of right now; the
   // overflow pass in buildSegments spends it down day by day.
-  const mySummary = await getLeaveSummaryForEmployee(session.userId);
+  // Resolved against the REQUEST's own start date, not today's date — a
+  // request into a future-assigned period (e.g. next year's allotment)
+  // must be checked against THAT period's balance, not whatever period
+  // happens to cover today. Using "today" here was the bug behind "Only
+  // 0 annual days left" on a request that actually falls in a period
+  // where the employee has plenty left.
+  const mySummary = await getLeaveSummaryForEmployee(session.userId, startDate);
   const remaining = {
     annual: Math.max(mySummary.annual_total - mySummary.annual_used, 0),
     sick: Math.max(mySummary.sick_total - mySummary.sick_used, 0),

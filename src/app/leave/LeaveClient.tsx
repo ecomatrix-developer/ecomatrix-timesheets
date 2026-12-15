@@ -716,20 +716,31 @@ export default function LeaveClient({
   // — and now leave type too — gets picked, for every date including a
   // lone one.
   const rangeDates = startDate && endDate && endDate >= startDate ? enumerateDateRange(startDate, endDate) : [];
+  // Abeer, 2026-12-15: "if in a continuous vacation like where weekend is
+  // falling in between then exclude them ... fri sat sun mon leave then
+  // fri and mon it should ask for the type not for sat sun because they
+  // are already leaves" — a weekend date strictly INSIDE the picked range
+  // is already a non-working day and shouldn't need its own leave-type
+  // row or count toward the request. A weekend at the very start/end of
+  // the picked range is still a deliberate pick (e.g. a Special Vacation
+  // Work Day/Leave day request, always dated exactly on a weekend/
+  // weekday), so it's left in. Mirrors the same rule in buildSegments
+  // (leaveActions.ts).
+  const workingDates = rangeDates.filter((d) => !(isWeekend(d) && d !== startDate && d !== endDate));
 
   // Keeps dayPlans in sync with the (possibly just-changed) range: drops
   // any entry no longer in range, and seeds a default ("annual", full day)
   // for any new date — instead of silently carrying stale selections the
   // user can no longer see or un-toggle, or rendering a blank row.
   useEffect(() => {
-    if (rangeDates.length === 0) {
+    if (workingDates.length === 0) {
       if (Object.keys(dayPlans).length > 0) setDayPlans({});
       return;
     }
     setDayPlans((prev) => {
-      let changed = Object.keys(prev).length !== rangeDates.length;
+      let changed = Object.keys(prev).length !== workingDates.length;
       const next: typeof prev = {};
-      for (const d of rangeDates) {
+      for (const d of workingDates) {
         if (prev[d]) {
           next[d] = prev[d];
         } else {
@@ -1262,13 +1273,13 @@ export default function LeaveClient({
               mixes types (e.g. 2 annual days then 1 sick day) becomes one
               request per contiguous same-type run — see
               createLeaveRequestAction. */}
-          {rangeDates.length > 0 && (
+          {workingDates.length > 0 && (
             <div>
               <label className="text-sm text-muted mb-1 block">
                 Day-by-Day <span className="text-muted">(leave type + half/full, per date)</span>
               </label>
               <div className="rounded-lg border border-[color:var(--glass-border)] divide-y divide-[color:var(--glass-border)] max-h-72 overflow-y-auto scrollbar-y-thin">
-                {rangeDates.map((d) => {
+                {workingDates.map((d) => {
                   const plan = dayPlans[d] ?? { leaveType: "annual" as LeaveType, half: false };
                   // Abeer, 2026-12-02: "remove the half day logic from
                   // there... we'll only give full days for special workday
@@ -1323,7 +1334,7 @@ export default function LeaveClient({
                 type="hidden"
                 name="day_plans"
                 value={JSON.stringify(
-                  rangeDates.map((d) => ({
+                  workingDates.map((d) => ({
                     date: d,
                     leave_type: dayPlans[d]?.leaveType ?? "annual",
                     half: !!dayPlans[d]?.half,

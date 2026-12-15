@@ -270,9 +270,21 @@ function buildSegments(
     byDate.set(raw.date, { leaveType, half: isSpecialVacationType ? false : raw.half === true });
   }
 
-  // Every date in the range must have a valid plan — a gap means the
-  // client sent something malformed/tampered with, not a real request.
-  if (validDates.some((d) => !byDate.has(d))) {
+  // Abeer, 2026-12-15: "if in a continuous vacation like where weekend is
+  // falling in between then exclude them ... fri sat sun mon leave then
+  // fri and mon it should ask for the type not for sat sun because they
+  // are already leaves" — a weekend date strictly INSIDE the picked range
+  // is already a non-working day: it needs no leave-type selection and
+  // shouldn't consume any balance or appear as its own row. Only a
+  // weekend at the very start or end of the picked range is still treated
+  // as a deliberate selection (e.g. a Special Vacation Work Day/Leave day
+  // request, which is always dated exactly on a weekend/weekday).
+  const isInteriorWeekend = (d: string) => isWeekend(d) && d !== startDate && d !== endDate;
+  const requestedDates = validDates.filter((d) => !isInteriorWeekend(d));
+
+  // Every requested date must have a valid plan — a gap means the client
+  // sent something malformed/tampered with, not a real request.
+  if (requestedDates.some((d) => !byDate.has(d))) {
     return { error: "Each date in the range needs a leave type. Please try again." };
   }
 
@@ -281,7 +293,7 @@ function buildSegments(
   // workday" — server-side source of truth; the client's own picker
   // mirrors this to avoid a round trip, but this is what's actually
   // enforced.
-  for (const date of validDates) {
+  for (const date of requestedDates) {
     const plan = byDate.get(date)!;
     if (plan.leaveType === "special_vacation_banking" && !isWeekend(date)) {
       return { error: `Special Vacation Work Day can only be requested for a weekend date (${date} is a weekday).` };
@@ -296,7 +308,9 @@ function buildSegments(
   // once the balance is 0, but a direct action call could still send it,
   // so re-check the live balance here too.
   if (specialVacationAvailable !== undefined) {
-    const specialVacationDaysRequested = validDates.filter((d) => byDate.get(d)!.leaveType === "special_vacation").length;
+    const specialVacationDaysRequested = requestedDates.filter(
+      (d) => byDate.get(d)!.leaveType === "special_vacation"
+    ).length;
     if (specialVacationDaysRequested > specialVacationAvailable) {
       return {
         error: "You don't have enough approved Special Vacation Work Day balance for this many Leave day(s).",
@@ -314,7 +328,7 @@ function buildSegments(
   if (remaining) {
     let remainingAnnual = remaining.annual;
     let remainingSick = remaining.sick;
-    for (const date of validDates) {
+    for (const date of requestedDates) {
       const plan = byDate.get(date)!;
       const amount = plan.half ? 0.5 : 1;
       if (plan.leaveType === "annual") {
@@ -338,7 +352,7 @@ function buildSegments(
   }
 
   const segments: DaySegment[] = [];
-  for (const date of validDates) {
+  for (const date of requestedDates) {
     const plan = byDate.get(date)!;
     const amount = plan.half ? 0.5 : 1;
     const autoConverted = autoConvertedDates.has(date);
@@ -353,9 +367,9 @@ function buildSegments(
       last.endDate < date
     ) {
       // Extends the current run only when it's truly the next calendar
-      // day after the run's last date — validDates is already a
-      // contiguous sequence, so this is always true in practice, but it's
-      // cheap insurance against ever silently merging non-adjacent dates.
+      // day after the run's last date — requestedDates skips any interior
+      // weekend, so a Friday/Monday pair deliberately does NOT merge into
+      // one run here; each stays its own segment/day.
       const nextDay = new Date(`${last.endDate}T00:00:00Z`);
       nextDay.setUTCDate(nextDay.getUTCDate() + 1);
       if (nextDay.toISOString().slice(0, 10) === date) {
